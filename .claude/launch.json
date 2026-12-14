@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "diners", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--port", "5173", "--strictPort"], "port": 5173 },
+    { "name": "diners-e2e", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--mode", "e2e", "--port", "5175", "--strictPort"], "port": 5175 }
+  ]
+}

@@ -1,0 +1,80 @@
+# Diners 🍽️
+
+**"What do you want to eat?" — solved in one tap.**
+
+Diners suggests meals based on what's actually in your kitchen. You keep a food bank (fridge / freezer / pantry) and a list of appliances, filter by mood, and hit **Surprise me** when nobody can decide.
+
+## Features
+
+- **Decide**: meal-time chips (breakfast / lunch / dinner / snack), mood chips (lazy, quick, after workout, high protein, light, small, big, healthy, comfort, no cooking, veggie, vegan, sweet, spicy, favorites), and filters for calories, time, category and "only my appliances". Results are split into *Ready now*, *Almost* (missing 1–2 things) and *All*.
+- **Surprise me**: a random pick from the current filters. Meals you can make right now and your favorites come up more often.
+- **Kitchen**: one-tap quick add of common foods, free-text add for anything else, grouped by fridge / freezer / pantry. Tap an item to set an amount (units, packs, kg, g, l, ml) or move it. After cooking, **We made it** takes one off what was used or removes what ran out. You can also register 15 appliance types (stove, oven, microwave, air fryer, toaster oven, Ninja grill, sandwich press, blender and more).
+- **Meals**: 75 built-in meals, plus your own custom meals (ingredients, nice-to-haves, appliances, time, calories, protein, size, tags and steps). Custom meals belong to the home, so everyone in it sees them.
+- **Not for me** 👎: hides a meal from your suggestions. It's personal, and you can undo it in Settings.
+- **Homes**: a home is a food bank, appliances and custom meals. You can belong to several homes and switch between them. To share one, send its invite code or link (`/?join=CODE`).
+- **Google sign-in**: your preferences, favorites and hidden meals are saved per user.
+- **SuperMarkit integration** (optional): after a shopping trip in [SuperMarkit](https://supermarkit-b698b.firebaseapp.com), opening Diners shows a popup with what was bought. You pick what goes into the kitchen, where each item is stored and which home gets it, then add it. Amounts are added to what you already have (g↔kg, ml↔l), household items are left out, and you can also skip a trip or decide later. Connect it in Settings.
+- **English / עברית**: the whole app, including all 75 meals, in Hebrew with a full right-to-left layout. Switch in Settings or on the sign-in screen.
+- Light and dark mode, mobile-first layout, and you can install it as a PWA (add to home screen).
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+If Firebase isn't configured, Diners runs in **demo mode**: there's no login and everything is stored in this browser. That's handy for trying it out.
+
+## Turn on Google login and sharing (Firebase, free tier)
+
+1. Create a project at <https://console.firebase.google.com>.
+2. **Build → Authentication → Get started → Sign-in method → Google → Enable.**
+3. **Build → Firestore Database → Create database** (production mode, pick a region).
+4. **Project settings → Your apps → Web app (`</>`)**, then copy the config values.
+5. Copy `.env.example` to `.env` and fill in the values. Restart `npm run dev`.
+6. Deploy the security rules (they make sure only members can read or edit a home, and only people with an invite code can join):
+
+   ```bash
+   npm i -g firebase-tools
+   firebase login
+   firebase use --add        # pick your project
+   firebase deploy --only firestore:rules
+   ```
+
+7. (Optional) Host it: `npm run build && firebase deploy --only hosting`. When you host on a custom domain, add that domain under **Authentication → Settings → Authorized domains**.
+
+## SuperMarkit integration
+
+The two apps stay independent; the only thing they share is a small contract. When a trip finishes, SuperMarkit writes one **receipt** per list, `receipts/{listId}_{sessionId}`, listing what was bought (`items[{name,category,quantity,unit}]`, plus store, shopper and `recipients` = the list's members). Its security rules let only list members read a receipt, and only a member who shopped can create one.
+
+Diners opens a second, read-only Firebase connection to SuperMarkit's project (`src/integrations/supermarkit/`). You connect once per device through SuperMarkit's own Google sign-in, and it must be the same Google account as in Diners. It reads receipts addressed to your email from the last 30 days, and records the ones it has added or skipped in the home's `purchaseImports`. Without the `VITE_SUPERMARKIT_*` variables the feature is hidden.
+
+One-time setup, done in SuperMarkit's Firebase project:
+1. Deploy SuperMarkit's `firestore.rules` and `firestore.indexes.json`.
+2. Add the domain Diners is served from to SuperMarkit's **Authentication → Settings → Authorized domains** (`localhost` is there by default).
+
+To test locally without touching either real project, run SuperMarkit's emulators and set `VITE_SUPERMARKIT_EMULATOR=127.0.0.1` (optionally with `:authPort:firestorePort`) with Diners in demo mode.
+
+## Data model (Firestore)
+
+| Collection | What's inside |
+|---|---|
+| `users/{uid}` | name, photo, `activeHomeId`, `favorites{mealId:true}`, `banned{mealId:true}`, `integrations.supermarkit{email,connectedAt,autoPopup}` |
+| `homes/{homeId}` | name, emoji, `memberIds[]`, `members{uid:{name,photo}}`, `pantry{key:{…,qty,unit,source}}`, `appliances{id:true}`, `customMeals{id:meal}`, `inviteCode`, `purchaseImports{receiptId:{status,by,at}}` |
+| `invites/{code}` | `homeId`, `createdBy` (lets a non-member find and join a home) |
+
+Nested maps are updated one field at a time, so two people editing the same kitchen at once don't overwrite each other.
+
+## Project layout
+
+```
+src/
+  data/        ingredients, appliances and built-in meals (easy to extend)
+  lib/         filtering + random pick, backend (Firebase / local demo)
+  state/       AppContext: auth, profile, homes, actions
+  components/  UI kit, meal card / detail / editor, surprise picker
+  screens/     Decide, Kitchen, Meals, Homes, Settings, Login
+```
+
+To add built-in meals, add a row to `src/data/meals.ts`. To add foods to quick add, edit `src/data/ingredients.ts`.

@@ -1,0 +1,166 @@
+import { INGREDIENT_MAP } from '../data/ingredients'
+import type { Home, Meal, MealTime, Profile } from '../types'
+import type { Lang } from '../i18n'
+import { MEALS_HE } from '../data/meals.he'
+
+export type Mood =
+  | 'lazy' | 'quick' | 'light' | 'small' | 'big' | 'high-protein' | 'post-workout'
+  | 'healthy' | 'comfort' | 'vegetarian' | 'vegan' | 'sweet' | 'spicy' | 'no-cook' | 'favorites'
+
+export type Availability = 'ready' | 'almost' | 'all'
+
+export interface Filters {
+  mealTime: MealTime | 'any'
+  moods: Mood[]
+  categories: string[]
+  maxCalories: number | null
+  maxMinutes: number | null
+  availability: Availability
+  respectAppliances: boolean
+  search: string
+}
+
+export const MOODS: { id: Mood; label: string; he: string; emoji: string }[] = [
+  { id: 'lazy', label: 'Lazy', he: 'עצלני', emoji: '😴' },
+  { id: 'quick', label: 'Quick', he: 'מהיר', emoji: '⚡' },
+  { id: 'post-workout', label: 'After workout', he: 'אחרי אימון', emoji: '🏋️' },
+  { id: 'high-protein', label: 'High protein', he: 'עשיר בחלבון', emoji: '💪' },
+  { id: 'light', label: 'Light', he: 'קליל', emoji: '🪶' },
+  { id: 'small', label: 'Small', he: 'קטן', emoji: '🥄' },
+  { id: 'big', label: 'Big', he: 'גדול', emoji: '🍽️' },
+  { id: 'healthy', label: 'Healthy', he: 'בריא', emoji: '🥗' },
+  { id: 'comfort', label: 'Comfort', he: 'מנחם', emoji: '🛋️' },
+  { id: 'no-cook', label: 'No cooking', he: 'בלי בישול', emoji: '🧊' },
+  { id: 'vegetarian', label: 'Veggie', he: 'צמחוני', emoji: '🌱' },
+  { id: 'vegan', label: 'Vegan', he: 'טבעוני', emoji: '🌿' },
+  { id: 'sweet', label: 'Sweet', he: 'מתוק', emoji: '🍫' },
+  { id: 'spicy', label: 'Spicy', he: 'חריף', emoji: '🌶️' },
+  { id: 'favorites', label: 'Favorites', he: 'מועדפים', emoji: '❤️' },
+]
+
+export const DEFAULT_FILTERS: Filters = {
+  mealTime: 'any',
+  moods: [],
+  categories: [],
+  maxCalories: null,
+  maxMinutes: null,
+  availability: 'almost',
+  respectAppliances: true,
+  search: '',
+}
+
+export function mealTimeNow(d = new Date()): MealTime {
+  const h = d.getHours()
+  if (h >= 5 && h < 11) return 'breakfast'
+  if (h >= 11 && h < 16) return 'lunch'
+  if (h >= 16 && h < 22) return 'dinner'
+  return 'snack'
+}
+
+function moodMatches(mood: Mood, meal: Meal, profile: Profile | null): boolean {
+  switch (mood) {
+    case 'lazy': return meal.minutes <= 10
+    case 'quick': return meal.minutes <= 20
+    case 'light': return meal.calories <= 400
+    case 'small': return meal.size === 'small'
+    case 'big': return meal.size === 'big'
+    case 'high-protein': return meal.protein >= 25
+    case 'post-workout': return meal.tags.includes('post-workout') || meal.protein >= 30
+    case 'no-cook': return meal.appliances.length === 0
+    case 'vegetarian': return meal.tags.includes('vegetarian') || meal.tags.includes('vegan')
+    case 'favorites': return !!profile?.favorites?.[meal.id]
+    default: return meal.tags.includes(mood)
+  }
+}
+
+export interface Evaluated {
+  meal: Meal
+  missing: string[]
+  applianceOk: boolean
+  favorite: boolean
+}
+
+export function evaluate(meal: Meal, home: Home | null, profile: Profile | null): Evaluated {
+  const pantry = home?.pantry ?? {}
+  const appliances = home?.appliances ?? {}
+  return {
+    meal,
+    missing: meal.ingredients.filter(k => !pantry[k]),
+    applianceOk: meal.appliances.length === 0 || meal.appliances.some(a => appliances[a]),
+    favorite: !!profile?.favorites?.[meal.id],
+  }
+}
+
+export function allMeals(builtIn: Meal[], home: Home | null): Meal[] {
+  const custom = Object.values(home?.customMeals ?? {}).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+  return [...custom, ...builtIn]
+}
+
+export function ingredientLabel(key: string, meal?: Meal, home?: Home | null, lang: Lang = 'en'): { name: string; emoji: string } {
+  const c = INGREDIENT_MAP[key]
+  if (c) return { name: lang === 'he' ? c.he : c.name, emoji: c.emoji }
+  const p = home?.pantry?.[key]
+  if (p) return { name: p.name, emoji: p.emoji }
+  const label = meal?.labels?.[key]
+  return { name: label ?? key.replace(/-/g, ' ').replace(/^./, s => s.toUpperCase()), emoji: '🥄' }
+}
+
+export interface FilterResult {
+  ready: Evaluated[]
+  almost: Evaluated[]
+  all: Evaluated[]
+  shown: Evaluated[]
+  blockedByAppliances: number
+}
+
+/** Applies every filter except availability, then splits by availability. */
+export function runFilters(meals: Meal[], f: Filters, home: Home | null, profile: Profile | null, lang: Lang = 'en'): FilterResult {
+  const banned = profile?.banned ?? {}
+  const q = f.search.trim().toLowerCase()
+  let blockedByAppliances = 0
+  const all: Evaluated[] = []
+
+  for (const meal of meals) {
+    if (banned[meal.id]) continue
+    if (f.mealTime !== 'any' && !meal.mealTimes.includes(f.mealTime)) continue
+    if (f.categories.length && !f.categories.includes(meal.category)) continue
+    if (f.maxCalories != null && meal.calories > f.maxCalories) continue
+    if (f.maxMinutes != null && meal.minutes > f.maxMinutes) continue
+    if (!f.moods.every(m => moodMatches(m, meal, profile))) continue
+    if (q && !matchesSearch(meal, q, home, lang)) continue
+    const ev = evaluate(meal, home, profile)
+    if (f.respectAppliances && !ev.applianceOk) { blockedByAppliances++; continue }
+    all.push(ev)
+  }
+
+  all.sort((a, b) =>
+    a.missing.length - b.missing.length
+    || Number(b.favorite) - Number(a.favorite)
+    || Number(!!b.meal.custom) - Number(!!a.meal.custom)
+    || a.meal.minutes - b.meal.minutes)
+
+  const ready = all.filter(e => e.missing.length === 0)
+  const almost = all.filter(e => e.missing.length <= 2)
+  const shown = f.availability === 'ready' ? ready : f.availability === 'almost' ? almost : all
+  return { ready, almost, all, shown, blockedByAppliances }
+}
+
+/** Weighted random pick: things you can make right now and favorites are more likely. */
+export function pickRandom(list: Evaluated[], excludeId?: string): Evaluated | null {
+  const pool = list.length > 1 ? list.filter(e => e.meal.id !== excludeId) : list
+  if (!pool.length) return null
+  const weights = pool.map(e => (e.missing.length === 0 ? 4 : e.missing.length === 1 ? 2 : 1) * (e.favorite ? 2 : 1))
+  let r = Math.random() * weights.reduce((s, w) => s + w, 0)
+  for (let i = 0; i < pool.length; i++) {
+    r -= weights[i]
+    if (r <= 0) return pool[i]
+  }
+  return pool[pool.length - 1]
+}
+
+/** Search by meal name (both languages), category or ingredient name. */
+export function matchesSearch(meal: Meal, q: string, home: Home | null, lang: Lang): boolean {
+  if (meal.name.toLowerCase().includes(q) || meal.category.toLowerCase().includes(q)) return true
+  if (MEALS_HE[meal.id]?.[0].includes(q)) return true
+  return meal.ingredients.some(k => k.includes(q) || ingredientLabel(k, meal, home, lang).name.toLowerCase().includes(q))
+}

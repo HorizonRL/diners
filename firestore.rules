@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+
+    // Personal profile: preferences, banned meals, favorites, active home.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // A home = food bank + appliances + custom meals, shared by its members.
+    match /homes/{homeId} {
+      function isMember() { return signedIn() && request.auth.uid in resource.data.memberIds; }
+
+      // Someone who is not a member may only add themselves, and only with a valid invite code for this home.
+      function isJoiningWithInvite() {
+        let code = request.resource.data.joinCode;
+        return signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members', 'joinCode'])
+          && request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().union([request.auth.uid].toSet())
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+          && exists(/databases/$(database)/documents/invites/$(code))
+          && get(/databases/$(database)/documents/invites/$(code)).data.homeId == homeId;
+      }
+
+      allow read: if isMember();
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid];
+      allow update: if isMember() || isJoiningWithInvite();
+      allow delete: if signedIn()
+        && (resource.data.ownerId == request.auth.uid || resource.data.memberIds == [request.auth.uid]);
+    }
+
+    // Invite codes: unguessable 8-char ids. Anyone signed in can look up a code they know (no listing).
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.auth.uid in get(/databases/$(database)/documents/homes/$(request.resource.data.homeId)).data.memberIds;
+      allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+    }
+  }
+}
