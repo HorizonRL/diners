@@ -65,8 +65,8 @@ export function MealCard({ ev, onOpen }: { ev: Evaluated; onOpen: () => void }) 
         </div>
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
           <Stat icon={<Clock className="size-3.5" />}>{t('minutes_short', { n: meal.minutes })}</Stat>
-          <Stat icon={<Flame className="size-3.5" />}>{meal.calories}</Stat>
-          <Stat icon={<Dumbbell className="size-3.5" />}>{meal.protein}g</Stat>
+          <Stat icon={<Flame className="size-3.5" />}><span dir="ltr">{meal.estimated?.includes('calories') && '≈'}{meal.calories}</span></Stat>
+          <Stat icon={<Dumbbell className="size-3.5" />}><span dir="ltr">{meal.estimated?.includes('protein') && '≈'}{meal.protein}g</span></Stat>
         </div>
         {missing.length > 0 && (
           <p className="mt-2 truncate text-xs text-ink-400">

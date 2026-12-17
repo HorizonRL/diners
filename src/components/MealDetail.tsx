@@ -65,12 +65,12 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
               <div className="mt-4 grid grid-cols-3 gap-2">
                 {[
                   { icon: <Clock className="size-4" />, v: t('minutes', { n: m.minutes }), l: t('time') },
-                  { icon: <Flame className="size-4" />, v: `${m.calories}`, l: t('kcal') },
-                  { icon: <Dumbbell className="size-4" />, v: `${m.protein}g`, l: t('protein') },
+                  { icon: <Flame className="size-4" />, v: `${m.estimated?.includes('calories') ? '≈' : ''}${m.calories}`, l: m.estimated?.includes('calories') ? `${t('kcal')} · ${t('estimated')}` : t('kcal') },
+                  { icon: <Dumbbell className="size-4" />, v: `${m.estimated?.includes('protein') ? '≈' : ''}${m.protein}g`, l: m.estimated?.includes('protein') ? `${t('protein')} · ${t('estimated')}` : t('protein') },
                 ].map(s => (
                   <div key={s.l} className="rounded-2xl bg-white p-3 shadow-soft dark:bg-white/5">
                     <div className="flex items-center gap-1.5 text-brand-500">{s.icon}<span className="text-[11px] font-bold tracking-wide text-ink-400 uppercase">{s.l}</span></div>
-                    <div className="mt-1 text-lg font-bold">{s.v}</div>
+                    <div dir="ltr" className="mt-1 text-lg font-bold">{s.v}</div>
                   </div>
                 ))}
               </div>

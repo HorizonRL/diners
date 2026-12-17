@@ -4,6 +4,7 @@ import { APPLIANCES } from '../data/appliances'
 import { INGREDIENT_MAP, findIngredient, searchIngredients, slugify } from '../data/ingredients'
 import { MEAL_CATEGORIES, MEAL_TIME_LABELS, TAG_LABELS } from '../data/meals'
 import { ingredientLabel } from '../lib/filters'
+import { estimateNutrition } from '../lib/nutrition'
 import { useApp } from '../state/AppContext'
 import type { Meal, MealSize, MealTag, MealTime } from '../types'
 import { useToast } from './Toast'
@@ -25,13 +26,21 @@ export function MealEditor({ meal, open, onClose }: { meal: Meal | null; open: b
   const { t, lang } = useI18n()
   const [m, setM] = useState<Meal>(blank)
   const [stepsText, setStepsText] = useState('')
+  // Empty = estimated from the ingredients.
+  const [cal, setCal] = useState('')
+  const [prot, setProt] = useState('')
 
   useEffect(() => {
     if (!open) return
     const base = meal ? structuredClone(meal) : blank()
     setM({ ...base, optional: base.optional ?? [], labels: base.labels ?? {} })
     setStepsText((base.steps ?? []).join('\n'))
+    const est = meal?.estimated ?? (meal ? [] : ['calories', 'protein'])
+    setCal(est.includes('calories') ? '' : String(base.calories))
+    setProt(est.includes('protein') ? '' : String(base.protein))
   }, [open, meal])
+
+  const est = useMemo(() => estimateNutrition(m), [m])
 
   const set = <K extends keyof Meal>(k: K, v: Meal[K]) => setM(p => ({ ...p, [k]: v }))
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v])
@@ -44,8 +53,9 @@ export function MealEditor({ meal, open, onClose }: { meal: Meal | null; open: b
       name: m.name.trim(),
       steps: stepsText.split('\n').map(s => s.trim()).filter(Boolean),
       minutes: Math.max(1, Number(m.minutes) || 1),
-      calories: Math.max(0, Number(m.calories) || 0),
-      protein: Math.max(0, Number(m.protein) || 0),
+      calories: cal.trim() === '' ? est.calories : Math.max(0, Number(cal) || 0),
+      protein: prot.trim() === '' ? est.protein : Math.max(0, Number(prot) || 0),
+      estimated: [...(cal.trim() === '' ? ['calories' as const] : []), ...(prot.trim() === '' ? ['protein' as const] : [])],
     })
     toast.success(meal ? t('meal_updated') : t('meal_added', { name: `${m.emoji} ${m.name}` }))
     onClose()
@@ -88,10 +98,13 @@ export function MealEditor({ meal, open, onClose }: { meal: Meal | null; open: b
           </div>
         </Field>
 
-        <div className="grid grid-cols-3 gap-3">
-          <Field label={t('minutes_label')}><input type="number" min={1} className={inputClass} value={m.minutes} onChange={e => set('minutes', +e.target.value)} /></Field>
-          <Field label={t('calories_label')}><input type="number" min={0} step={10} className={inputClass} value={m.calories} onChange={e => set('calories', +e.target.value)} /></Field>
-          <Field label={t('protein_label')}><input type="number" min={0} className={inputClass} value={m.protein} onChange={e => set('protein', +e.target.value)} /></Field>
+        <div>
+          <div className="grid grid-cols-3 gap-3">
+            <Field label={t('minutes_label')}><input type="number" min={1} className={inputClass} value={m.minutes} onChange={e => set('minutes', +e.target.value)} /></Field>
+            <Field label={t('calories_label')}><input type="number" min={0} step={10} className={inputClass} value={cal} placeholder={m.ingredients.length ? `≈ ${est.calories}` : t('auto')} onChange={e => setCal(e.target.value)} /></Field>
+            <Field label={t('protein_label')}><input type="number" min={0} className={inputClass} value={prot} placeholder={m.ingredients.length ? `≈ ${est.protein}` : t('auto')} onChange={e => setProt(e.target.value)} /></Field>
+          </div>
+          <p className="mt-2 text-xs text-ink-400">{t('nutrition_auto_hint')}</p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

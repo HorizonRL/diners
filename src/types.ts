@@ -18,6 +18,8 @@ export interface Meal {
   minutes: number
   calories: number
   protein: number
+  /** Values that were left empty and estimated from the ingredients (shown as approximate). */
+  estimated?: ('calories' | 'protein')[]
   size: MealSize
   /** Any ONE of these appliances is enough. Empty = no cooking needed. */
   appliances: string[]
