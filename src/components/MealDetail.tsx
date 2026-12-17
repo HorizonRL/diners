@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Check, ChefHat, Clock, Dumbbell, Flame, Heart, Pencil, Plus, ThumbsDown, Trash2 } from 'lucide-react'
 import { APPLIANCE_MAP } from '../data/appliances'
-import { INGREDIENT_MAP } from '../data/ingredients'
+import { INGREDIENT_MAP, stockKey } from '../data/ingredients'
 import { MEAL_TIME_LABELS, TAG_LABELS } from '../data/meals'
 import { evaluate, ingredientLabel } from '../lib/filters'
 import { formatQty } from '../lib/inventory'
@@ -84,8 +84,9 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
               <Section title={t('ingredients')} aside={ev.missing.length === 0 ? <span className="text-xs font-bold text-emerald-600">{t('have_everything')}</span> : <span className="text-xs font-bold text-ink-400">{t('n_missing', { n: ev.missing.length })}</span>}>
                 <ul className="divide-y divide-ink-100 dark:divide-white/6">
                   {m.ingredients.map(k => {
-                    const p = app.home?.pantry[k]
-                    const l = ingredientLabel(k, m, app.home, lang)
+                    const sk = stockKey(app.home?.pantry, k)
+                    const p = sk ? app.home?.pantry[sk] : undefined
+                    const l = ingredientLabel(sk ?? k, m, app.home, lang)
                     return (
                       <li key={k} className="flex items-center gap-3 py-2.5">
                         <span className="text-xl">{l.emoji}</span>
@@ -109,8 +110,9 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
                     <p className="mb-2 text-xs font-bold tracking-wide text-ink-400 uppercase">{t('nice_to_have')}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {m.optional.map(k => {
-                        const l = ingredientLabel(k, m, app.home, lang)
-                        const have = !!app.home?.pantry[k]
+                        const sk = stockKey(app.home?.pantry, k)
+                        const l = ingredientLabel(sk ?? k, m, app.home, lang)
+                        const have = !!sk
                         return (
                           <span key={k} className={cx('rounded-full px-2.5 py-1 text-xs font-semibold', have ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400' : 'bg-ink-100 text-ink-500 dark:bg-white/5 dark:text-ink-400')}>
                             {l.emoji} {l.name}{have && ' ✓'}
@@ -180,7 +182,8 @@ function CookedSheet({ meal, onClose, onDone }: { meal: Meal | null; onClose: ()
   const toast = useToast()
   const { t, lang } = useI18n()
   const [choice, setChoice] = useState<Record<string, 'out' | 'one'>>({})
-  const keys = meal ? [...meal.ingredients, ...(meal.optional ?? [])].filter(k => app.home?.pantry[k]) : []
+  // The pantry items actually used (a substitute counts, e.g. whole wheat flour for "flour").
+  const keys = meal ? [...new Set([...meal.ingredients, ...(meal.optional ?? [])].map(k => stockKey(app.home?.pantry, k)).filter((k): k is string => !!k))] : []
 
   const toggle = (k: string, v: 'out' | 'one') => setChoice(c => {
     const n = { ...c }

@@ -205,6 +205,10 @@ const defs: Def[] = [
 
   ['frozen-pizza', 'Frozen pizza night', '🍕', 'Frozen & easy', 'ld', 15, 800, 30, 'big', 'oven airfryer toaster-oven', 'frozen-pizza', '', 'comfort kid-friendly',
     'Preheat|Bake per the box|Add chili flakes'],
+  ['freezer-schnitzel', 'Schnitzel from the freezer', '🍗', 'Frozen & easy', 'ld', 15, 550, 28, 'medium', 'airfryer oven stove', 'frozen-chicken-schnitzel', 'potatoes frozen-fries lemon', 'comfort kid-friendly',
+    'Air-fry at 200°C for 12–14 min, flipping halfway (or bake 20 min / fry 3 min a side)|Squeeze lemon on top|Serve with fries or a salad'],
+  ['schnitzel-roll', 'Schnitzel in a finger roll', '🥖', 'Sandwiches', 'ls', 15, 600, 28, 'medium', 'airfryer oven stove', 'frozen-chicken-schnitzel finger-rolls', 'ketchup mayo tomatoes lettuce', 'comfort kid-friendly',
+    'Cook the schnitzel in the air fryer 12–14 min|Warm the rolls for a minute|Slice, spread mayo or ketchup and fill with schnitzel and veggies'],
   ['nuggets-fries', 'Nuggets & fries', '🍟', 'Frozen & easy', 'ld', 18, 700, 25, 'big', 'airfryer oven', 'chicken-nuggets frozen-fries', 'ketchup', 'comfort kid-friendly',
     'Air-fry fries 8 min|Add nuggets, 8 more min|Ketchup'],
 ]

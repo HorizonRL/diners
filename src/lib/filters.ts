@@ -1,4 +1,4 @@
-import { INGREDIENT_MAP } from '../data/ingredients'
+import { INGREDIENT_MAP, stockKey } from '../data/ingredients'
 import type { Home, Meal, MealTime, Profile } from '../types'
 import type { Lang } from '../i18n'
 import { MEALS_HE } from '../data/meals.he'
@@ -85,7 +85,7 @@ export function evaluate(meal: Meal, home: Home | null, profile: Profile | null)
   const appliances = home?.appliances ?? {}
   return {
     meal,
-    missing: meal.ingredients.filter(k => !pantry[k]),
+    missing: meal.ingredients.filter(k => !stockKey(pantry, k)),
     applianceOk: meal.appliances.length === 0 || meal.appliances.some(a => appliances[a]),
     favorite: !!profile?.favorites?.[meal.id],
   }

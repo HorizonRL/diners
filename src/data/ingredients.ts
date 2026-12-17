@@ -18,7 +18,7 @@ type Row = [key: string, name: string, he: string, emoji: string, category: Ingr
 const rows: Row[] = [
   // Protein
   ['eggs', 'Eggs', 'ביצים', '🥚', 'protein', 'fridge', 1, 'egg|ביצה'],
-  ['chicken-breast', 'Chicken breast', 'חזה עוף', '🍗', 'protein', 'fridge', 1, 'chicken breasts|schnitzel chicken|שניצל עוף|פילה עוף'],
+  ['chicken-breast', 'Chicken breast', 'חזה עוף', '🍗', 'protein', 'fridge', 1, 'chicken breasts|פילה עוף'],
   ['chicken-thighs', 'Chicken thighs', 'פרגיות', '🍗', 'protein', 'fridge', undefined, 'chicken thigh|thighs|ירכיים|ירכי עוף|פרגית|כרעיים|עוף'],
   ['ground-beef', 'Ground beef', 'בשר טחון', '🥩', 'protein', 'fridge', 1, 'minced beef|minced meat|ground meat|טחון'],
   ['steak', 'Steak', 'סטייק', '🥩', 'protein', 'fridge', undefined, 'entrecote|סינטה|אנטריקוט'],
@@ -88,12 +88,24 @@ const rows: Row[] = [
   ['bread', 'Bread', 'לחם', '🍞', 'bakery', 'pantry', 1, 'loaf|לחם אחיד|לחם מלא|challah|חלה|לחמניות|rolls'],
   ['tortillas', 'Tortillas', 'טורטיות', '🫓', 'bakery', 'pantry', 1, 'tortilla|wraps|טורטייה|טורטיה'],
   ['pita', 'Pita', 'פיתות', '🫓', 'bakery', 'pantry', 1, 'pitas|פיתה'],
+  ['finger-rolls', 'Finger rolls', 'לחמניות אצבע', '🥖', 'bakery', 'pantry', undefined, 'finger buns|hot dog buns|לחמניה אצבע|לחמניות נקניקיה'],
   ['bagels', 'Bagels', 'בייגל', '🥯', 'bakery', 'pantry', undefined, 'bagel|בייגלה'],
   ['buns', 'Burger buns', 'לחמניות המבורגר', '🍔', 'bakery', 'pantry', undefined, 'hamburger buns|hot dog buns|לחמניות נקניקיה'],
   ['crackers', 'Crackers', 'קרקרים', '🍘', 'snacks', 'pantry', undefined, 'cracker|פתית|קרקר'],
   ['tortilla-chips', 'Tortilla chips', 'טורטייה צ׳יפס', '🌮', 'snacks', 'pantry', undefined, 'nachos|doritos|נאצ׳וס|דוריטוס'],
   ['breadcrumbs', 'Breadcrumbs', 'פירורי לחם', '🍞', 'baking', 'pantry', undefined, 'panko|פנקו'],
-  ['flour', 'Flour', 'קמח', '🌾', 'baking', 'pantry'],
+  ['flour', 'White flour', 'קמח לבן', '🌾', 'baking', 'pantry', 1, 'flour|all-purpose flour|plain flour|קמח|קמח רגיל|קמח חיטה|קמח חיטה לבן|קמח לבן רגיל'],
+  ['flour-self-raising', 'Self-raising flour', 'קמח תופח', '🌾', 'baking', 'pantry', undefined, 'self-rising flour|self raising flour|קמח לבן תופח|קמח תופח לבן'],
+  ['flour-whole-wheat', 'Whole wheat flour', 'קמח מלא', '🌾', 'baking', 'pantry', undefined, 'wholemeal flour|whole-wheat flour|קמח חיטה מלא'],
+  ['flour-whole-self-raising', 'Self-raising whole wheat flour', 'קמח מלא תופח', '🌾', 'baking', 'pantry', undefined, 'self-raising wholemeal flour|קמח חיטה מלא תופח'],
+  ['flour-spelt', 'White spelt flour', 'קמח כוסמין לבן', '🌾', 'baking', 'pantry', undefined, 'spelt flour|white spelt|קמח כוסמין|כוסמין'],
+  ['flour-spelt-whole', 'Whole spelt flour', 'קמח כוסמין מלא', '🌾', 'baking', 'pantry', undefined, 'whole spelt flour|wholemeal spelt|קמח כוסמין אורגני מלא'],
+  ['flour-bread', 'Bread flour', 'קמח לחם', '🌾', 'baking', 'pantry', undefined, 'strong flour|pizza flour|קמח לפיצה|קמח מיוחד ללחם|קמח לחלות'],
+  ['flour-rice', 'Rice flour', 'קמח אורז', '🍚', 'baking', 'pantry'],
+  ['flour-almond', 'Almond flour', 'קמח שקדים', '🌰', 'baking', 'pantry', undefined, 'almond meal|ground almonds|שקדים טחונים'],
+  ['flour-gluten-free', 'Gluten-free flour', 'קמח ללא גלוטן', '🌾', 'baking', 'pantry', undefined, 'gluten free flour|gf flour|תערובת קמח ללא גלוטן'],
+  ['cornstarch', 'Cornstarch', 'קורנפלור', '🌽', 'baking', 'pantry', undefined, 'corn starch|cornflour|עמילן תירס'],
+  ['semolina', 'Semolina', 'סולת', '🌾', 'baking', 'pantry', undefined, 'סולת חיטה'],
   ['sugar', 'Sugar', 'סוכר', '🧂', 'baking', 'pantry'],
   ['chocolate', 'Chocolate', 'שוקולד', '🍫', 'snacks', 'pantry'],
   ['nuts', 'Nuts', 'אגוזים', '🥜', 'snacks', 'pantry', undefined, 'almonds|walnuts|cashews|שקדים|קשיו|אגוזי מלך'],
@@ -104,6 +116,7 @@ const rows: Row[] = [
   ['broth', 'Broth / stock', 'ציר', '🍲', 'canned', 'pantry', undefined, 'stock|soup powder|אבקת מרק|מרק עוף'],
   ['peanut-butter', 'Peanut butter', 'חמאת בוטנים', '🥜', 'sauces', 'pantry', 1],
   ['honey', 'Honey', 'דבש', '🍯', 'sauces', 'pantry'],
+  ['silan', 'Silan (date syrup)', 'סילאן', '🍯', 'sauces', 'pantry', undefined, 'silan|date syrup|date honey|דבש תמרים|סילן'],
   ['jam', 'Jam', 'ריבה', '🍓', 'sauces', 'fridge'],
   ['soy-sauce', 'Soy sauce', 'רוטב סויה', '🥢', 'sauces', 'pantry', 1, 'soy|סויה'],
   ['pesto', 'Pesto', 'פסטו', '🌿', 'sauces', 'fridge'],
@@ -118,6 +131,9 @@ const rows: Row[] = [
   ['frozen-pizza', 'Frozen pizza', 'פיצה קפואה', '🍕', 'frozen', 'freezer', undefined, 'pizza'],
   ['frozen-fries', 'Frozen fries', "צ'יפס קפוא", '🍟', 'frozen', 'freezer', undefined, 'fries|chips|צ׳יפס|ציפס'],
   ['frozen-dumplings', 'Frozen dumplings', 'כיסונים קפואים', '🥟', 'frozen', 'freezer', undefined, 'dumplings|gyoza|כיסונים|פלמני|בורקס'],
+  ['frozen-chicken-schnitzel', 'Frozen chicken schnitzel', 'שניצל עוף קפוא', '🍗', 'frozen', 'freezer', 1, 'chicken schnitzel|breaded chicken|שניצל עוף|שניצל'],
+  ['corn-schnitzel', 'Frozen corn schnitzel', 'שניצל תירס קפוא', '🌽', 'frozen', 'freezer', undefined, 'corn schnitzel|שניצל תירס'],
+  ['soy-schnitzel', 'Frozen soy schnitzel', 'שניצל סויה קפוא', '🌱', 'frozen', 'freezer', undefined, 'soy schnitzel|vegan schnitzel|veggie schnitzel|שניצל סויה|שניצל צמחי|שניצל טבעול'],
   ['chicken-nuggets', 'Chicken nuggets', 'נאגטס', '🍗', 'frozen', 'freezer', undefined, 'nuggets|schnitzelonim|שניצלונים'],
   ['ice-cream', 'Ice cream', 'גלידה', '🍨', 'frozen', 'freezer'],
 ]
@@ -127,6 +143,19 @@ export const INGREDIENTS: Ingredient[] = rows.map(([key, name, he, emoji, catego
 }))
 
 export const INGREDIENT_MAP: Record<string, Ingredient> = Object.fromEntries(INGREDIENTS.map(i => [i.key, i]))
+
+/** What else in the kitchen can stand in for a recipe ingredient (e.g. any wheat flour for "flour"). */
+export const SUBSTITUTES: Record<string, string[]> = {
+  flour: ['flour-self-raising', 'flour-whole-wheat', 'flour-whole-self-raising', 'flour-spelt', 'flour-spelt-whole', 'flour-bread'],
+  'frozen-chicken-schnitzel': ['soy-schnitzel', 'corn-schnitzel'],
+}
+
+/** The pantry key that covers a recipe ingredient: the ingredient itself, else a substitute that's in stock. */
+export function stockKey(pantry: Record<string, unknown> | undefined, key: string): string | undefined {
+  if (!pantry) return undefined
+  if (pantry[key]) return key
+  return SUBSTITUTES[key]?.find(k => pantry[k])
+}
 
 export const CATEGORY_LABELS: Record<IngredientCategory, { en: string; he: string }> = {
   protein: { en: 'Protein', he: 'חלבון' },
