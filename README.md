@@ -9,12 +9,12 @@ Diners suggests meals based on what's actually in your kitchen. You keep a food 
 - **Decide**: meal-time chips (breakfast / lunch / dinner / snack), mood chips (lazy, quick, after workout, high protein, light, small, big, healthy, comfort, no cooking, veggie, vegan, sweet, spicy, favorites), and filters for calories, time, category and "only my appliances". Results are split into *Ready now*, *Almost* (missing 1–2 things) and *All*.
 - **Surprise me**: a random pick from the current filters. Meals you can make right now and your favorites come up more often.
 - **Kitchen**: one-tap quick add of common foods, free-text add for anything else, grouped by fridge / freezer / pantry. Tap an item to set an amount (units, packs, kg, g, l, ml) or move it. After cooking, **We made it** takes one off what was used or removes what ran out. You can also register 15 appliance types (stove, oven, microwave, air fryer, toaster oven, Ninja grill, sandwich press, blender and more).
-- **Meals**: 75 built-in meals, plus your own custom meals (ingredients, nice-to-haves, appliances, time, calories, protein, size, tags and steps). Custom meals belong to the home, so everyone in it sees them.
+- **Meals**: 78 built-in meals, plus your own custom meals (ingredients, nice-to-haves, appliances, time, calories, protein, size, tags and steps). Custom meals belong to the home, so everyone in it sees them.
 - **Not for me** 👎: hides a meal from your suggestions. It's personal, and you can undo it in Settings.
 - **Homes**: a home is a food bank, appliances and custom meals. You can belong to several homes and switch between them. To share one, send its invite code or link (`/?join=CODE`).
 - **Google sign-in**: your preferences, favorites and hidden meals are saved per user.
 - **SuperMarkit integration** (optional): after a shopping trip in [SuperMarkit](https://supermarkit-b698b.firebaseapp.com), opening Diners shows a popup with what was bought. You pick what goes into the kitchen, where each item is stored and which home gets it, then add it. Amounts are added to what you already have (g↔kg, ml↔l), household items are left out, and you can also skip a trip or decide later. Connect it in Settings.
-- **English / עברית**: the whole app, including all 75 meals, in Hebrew with a full right-to-left layout. Switch in Settings or on the sign-in screen.
+- **English / עברית**: the whole app, including all 78 meals, in Hebrew with a full right-to-left layout. Switch in Settings or on the sign-in screen.
 - Light and dark mode, mobile-first layout, and you can install it as a PWA (add to home screen).
 
 ## Run it
