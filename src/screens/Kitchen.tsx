@@ -1,12 +1,16 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Minus, Plus, Search, ShoppingCart, Trash2, X } from 'lucide-react'
+import { Check, ListChecks, Minus, Plus, Search, ShoppingCart, Trash2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { Chip, Empty, Segmented, Sheet, cx, inputClass } from '../components/ui'
+import { KitchenSetup } from '../components/KitchenSetup'
+import { useToast } from '../components/Toast'
+import { Button, Chip, Empty, Segmented, Sheet, cx, inputClass } from '../components/ui'
 import { APPLIANCES } from '../data/appliances'
 import { INGREDIENTS, INGREDIENT_MAP, LOCATIONS, findIngredient, searchIngredients, slugify, type Ingredient } from '../data/ingredients'
 import { useI18n } from '../i18n'
 import { applianceName, ingCategoryLabel, locationLabel, timeAgo } from '../i18n/l10n'
 import { formatQty, qtyStep, UNIT_LABELS } from '../lib/inventory'
+import { freshness, shelfDays } from '../lib/freshness'
+import { DAY, dayKey } from '../lib/dates'
 import { usePersistent } from '../lib/usePersistent'
 import { useSuperMarkit } from '../integrations/supermarkit/SuperMarkitProvider'
 import { useApp } from '../state/AppContext'
@@ -64,6 +68,7 @@ function FoodBank() {
   const [loc, setLoc] = usePersistent<StorageLocation | 'all'>('diners-kitchen-loc', 'all')
   const [quickCat, setQuickCat] = useState<IngredientCategory | 'common'>('common')
   const [editing, setEditing] = useState<string | null>(null)
+  const [setup, setSetup] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const suggestions = useMemo(() => searchIngredients(q, 8).filter(i => !pantry[i.key]), [q, pantry])
@@ -137,7 +142,7 @@ function FoodBank() {
 
         {items.length === 0 ? (
           <div className="card">
-            <Empty emoji="🧺" title={t('kitchen_empty_title')}>{t('kitchen_empty_body')}</Empty>
+            <Empty emoji="🧺" title={t('kitchen_empty_title')} action={<Button variant="primary" onClick={() => setSetup(true)}><ListChecks className="size-4" /> {t('setup_open')}</Button>}>{t('kitchen_empty_body')}</Empty>
           </div>
         ) : (
           <div className="space-y-5">
@@ -163,7 +168,10 @@ function FoodBank() {
       </div>
 
       <aside className="card h-fit p-5 lg:sticky lg:top-6">
-        <h3 className="font-bold">{t('quick_add')}</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-bold">{t('quick_add')}</h3>
+          <Button size="sm" onClick={() => setSetup(true)}><ListChecks className="size-4" /> {t('setup_open')}</Button>
+        </div>
         <p className="text-sm text-ink-500 dark:text-ink-400">{t('quick_add_body')}</p>
         <div className="no-scrollbar -mx-5 mt-4 flex gap-1.5 overflow-x-auto px-5">
           <Chip size="sm" active={quickCat === 'common'} onClick={() => setQuickCat('common')}>{t('common')}</Chip>
@@ -190,15 +198,28 @@ function FoodBank() {
         {quickList.length === 0 && <p className="py-6 text-center text-sm text-ink-400">{t('all_in_kitchen')}</p>}
       </aside>
 
+      <KitchenSetup open={setup} onClose={() => setSetup(false)} />
       <PantryItemSheet itemKey={editing} onClose={() => setEditing(null)} />
     </div>
   )
 }
 
-function PantryChip({ item, onOpen }: { item: PantryItem; onOpen: () => void }) {
+/** Removes an item, with a one-tap way to put it on the shopping list. */
+function useRemove() {
   const app = useApp()
+  const toast = useToast()
   const { t, lang } = useI18n()
+  return (item: PantryItem) => {
+    app.removePantry(item.key)
+    toast.info(t('removed_item', { name: pantryName(item, lang) }), { label: t('add_to_list'), run: () => app.addShopping([item]) })
+  }
+}
+
+function PantryChip({ item, onOpen }: { item: PantryItem; onOpen: () => void }) {
+  const { t, lang } = useI18n()
+  const remove = useRemove()
   const name = pantryName(item, lang)
+  const fresh = freshness(item)
   return (
     <motion.div layout initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }}>
       <div className="group inline-flex h-11 items-center gap-2 rounded-2xl bg-white ps-3 pe-1.5 shadow-soft dark:bg-white/6">
@@ -209,11 +230,16 @@ function PantryChip({ item, onOpen }: { item: PantryItem; onOpen: () => void }) 
               {formatQty({ qty: item.qty, unit: item.unit ?? null }, lang)}
             </span>
           )}
+          {fresh.state !== 'ok' && (
+            <span className={cx('rounded-lg px-1.5 py-0.5 text-[11px] font-bold', fresh.state === 'soon' ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200' : 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300')}>
+              {fresh.state === 'check' ? '?' : fresh.days === 0 ? t('soon_today') : fresh.days === 1 ? t('soon_tomorrow') : t('soon_days', { n: fresh.days })}
+            </span>
+          )}
           {item.source === 'supermarkit' && <span title={t('from_supermarkit')} className="text-xs">🛒</span>}
         </button>
         <button
           aria-label={t('remove_item', { name })}
-          onClick={() => app.removePantry(item.key)}
+          onClick={() => remove(item)}
           className="flex size-7 items-center justify-center rounded-full text-ink-400 transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/15"
         >
           <X className="size-4" />
@@ -228,9 +254,12 @@ const UNITS: QtyUnit[] = ['unit', 'pack', 'kg', 'g', 'l', 'ml']
 function PantryItemSheet({ itemKey, onClose }: { itemKey: string | null; onClose: () => void }) {
   const app = useApp()
   const { t, lang } = useI18n()
+  const remove = useRemove()
   const item = itemKey ? app.home?.pantry[itemKey] : undefined
   const unit = item?.unit ?? 'unit'
   const step = qtyStep(unit)
+  const life = item ? shelfDays(item) : null
+  const until = item ? item.useBy ?? (life == null ? null : (item.freshAt ?? item.addedAt) + life * DAY) : null
   const setQty = (q: number | null) => item && app.setPantryQty(item.key, q == null ? null : Math.max(0, Math.round(q * 1000) / 1000))
 
   return (
@@ -265,6 +294,21 @@ function PantryItemSheet({ itemKey, onClose }: { itemKey: string | null; onClose
             </div>
           </div>
           <div>
+            <label htmlFor="use-by" className="mb-2 block text-xs font-bold tracking-wide text-ink-500 uppercase dark:text-ink-400">{t('use_by')}</label>
+            <input
+              id="use-by"
+              type="date"
+              value={until ? dayKey(until) : ''}
+              onChange={e => { const d = e.target.valueAsDate; if (d) app.setUseBy(item.key, new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12).getTime()) }}
+              className={cx(inputClass, 'w-48')}
+            />
+            <p className="mt-2 text-sm text-ink-500 dark:text-ink-400">
+              {item.useBy
+                ? <button onClick={() => app.setUseBy(item.key, null)} className="font-semibold text-brand-500">{t('use_by_reset')}</button>
+                : until ? t('use_by_auto') : t('use_by_none')}
+            </p>
+          </div>
+          <div>
             <p className="mb-2 text-xs font-bold tracking-wide text-ink-500 uppercase dark:text-ink-400">{t('move_to')}</p>
             <div className="grid grid-cols-3 gap-2">
               {LOCATIONS.map(l => (
@@ -277,7 +321,7 @@ function PantryItemSheet({ itemKey, onClose }: { itemKey: string | null; onClose
               ))}
             </div>
           </div>
-          <button onClick={() => { app.removePantry(item.key); onClose() }} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-red-50 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-400">
+          <button onClick={() => { remove(item); onClose() }} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-red-50 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-400">
             <Trash2 className="size-4" /> {t('remove')}
           </button>
         </div>

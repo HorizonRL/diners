@@ -2,6 +2,7 @@ import { INGREDIENT_MAP, stockKey } from '../data/ingredients'
 import type { Home, Meal, MealTime, Profile } from '../types'
 import type { Lang } from '../i18n'
 import { MEALS_HE } from '../data/meals.he'
+import { rank, rankContext, usedKeys, type RankContext, type Ranked } from './rank'
 
 export type Mood =
   | 'lazy' | 'quick' | 'light' | 'small' | 'big' | 'high-protein' | 'post-workout'
@@ -18,6 +19,8 @@ export interface Filters {
   availability: Availability
   respectAppliances: boolean
   search: string
+  /** Only meals that use this pantry item. */
+  uses?: string | null
 }
 
 export const MOODS: { id: Mood; label: string; he: string; emoji: string }[] = [
@@ -47,6 +50,7 @@ export const DEFAULT_FILTERS: Filters = {
   availability: 'almost',
   respectAppliances: true,
   search: '',
+  uses: null,
 }
 
 export function mealTimeNow(d = new Date()): MealTime {
@@ -106,38 +110,40 @@ export function ingredientLabel(key: string, meal?: Meal, home?: Home | null, la
 }
 
 export interface FilterResult {
-  ready: Evaluated[]
-  almost: Evaluated[]
-  all: Evaluated[]
-  shown: Evaluated[]
+  ready: Ranked[]
+  almost: Ranked[]
+  all: Ranked[]
+  shown: Ranked[]
   blockedByAppliances: number
 }
 
-/** Applies every filter except availability, then splits by availability. */
-export function runFilters(meals: Meal[], f: Filters, home: Home | null, profile: Profile | null, lang: Lang = 'en'): FilterResult {
+/** Applies every filter except availability, then splits by availability. Best suggestions come first. */
+export function runFilters(
+  meals: Meal[], f: Filters, home: Home | null, profile: Profile | null, lang: Lang = 'en',
+  ctx: RankContext = rankContext(home, { mealTime: f.mealTime }),
+): FilterResult {
   const banned = profile?.banned ?? {}
   const q = f.search.trim().toLowerCase()
   let blockedByAppliances = 0
-  const all: Evaluated[] = []
+  const all: Ranked[] = []
 
   for (const meal of meals) {
     if (banned[meal.id]) continue
-    if (f.mealTime !== 'any' && !meal.mealTimes.includes(f.mealTime)) continue
+    // Today's planned meal shows for lunch and dinner whatever its usual time is.
+    const planned = ctx.plannedToday === meal.id && (f.mealTime === 'lunch' || f.mealTime === 'dinner')
+    if (f.mealTime !== 'any' && !planned && !meal.mealTimes.includes(f.mealTime)) continue
     if (f.categories.length && !f.categories.includes(meal.category)) continue
     if (f.maxCalories != null && meal.calories > f.maxCalories) continue
     if (f.maxMinutes != null && meal.minutes > f.maxMinutes) continue
     if (!f.moods.every(m => moodMatches(m, meal, profile))) continue
+    if (f.uses && !usedKeys(meal, home?.pantry).includes(f.uses)) continue
     if (q && !matchesSearch(meal, q, home, lang)) continue
     const ev = evaluate(meal, home, profile)
     if (f.respectAppliances && !ev.applianceOk) { blockedByAppliances++; continue }
-    all.push(ev)
+    all.push(rank(ev, ctx, home))
   }
 
-  all.sort((a, b) =>
-    a.missing.length - b.missing.length
-    || Number(b.favorite) - Number(a.favorite)
-    || Number(!!b.meal.custom) - Number(!!a.meal.custom)
-    || a.meal.minutes - b.meal.minutes)
+  all.sort((a, b) => b.score - a.score)
 
   const ready = all.filter(e => e.missing.length === 0)
   const almost = all.filter(e => e.missing.length <= 2)
@@ -145,11 +151,12 @@ export function runFilters(meals: Meal[], f: Filters, home: Home | null, profile
   return { ready, almost, all, shown, blockedByAppliances }
 }
 
-/** Weighted random pick: things you can make right now and favorites are more likely. */
-export function pickRandom(list: Evaluated[], excludeId?: string): Evaluated | null {
+/** Weighted random pick: the better a meal ranks, the likelier it is, but anything can come up. */
+export function pickRandom(list: Ranked[], excludeId?: string): Ranked | null {
   const pool = list.length > 1 ? list.filter(e => e.meal.id !== excludeId) : list
   if (!pool.length) return null
-  const weights = pool.map(e => (e.missing.length === 0 ? 4 : e.missing.length === 1 ? 2 : 1) * (e.favorite ? 2 : 1))
+  const top = Math.max(...pool.map(e => e.score))
+  const weights = pool.map(e => Math.exp(Math.max(-6, (e.score - top) / 22)))
   let r = Math.random() * weights.reduce((s, w) => s + w, 0)
   for (let i = 0; i < pool.length; i++) {
     r -= weights[i]

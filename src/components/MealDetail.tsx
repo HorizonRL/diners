@@ -1,24 +1,29 @@
 import type { ReactNode } from 'react'
-import { useState } from 'react'
-import { Check, ChefHat, Clock, Dumbbell, Flame, Heart, Pencil, Plus, ThumbsDown, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CalendarPlus, Check, ChefHat, Clock, Dumbbell, Flame, Heart, Pencil, Plus, ShoppingBasket, ThumbsDown, Trash2, Vote } from 'lucide-react'
 import { APPLIANCE_MAP } from '../data/appliances'
-import { INGREDIENT_MAP, stockKey } from '../data/ingredients'
+import { stockKey } from '../data/ingredients'
 import { MEAL_TIME_LABELS, TAG_LABELS } from '../data/meals'
 import { evaluate, ingredientLabel } from '../lib/filters'
 import { formatQty } from '../lib/inventory'
 import { useI18n } from '../i18n'
-import { applianceName, mealCategory, mealName, mealSteps, mealTimeLabel, tagLabel } from '../i18n/l10n'
-import { useApp } from '../state/AppContext'
+import { applianceName, dayLabel, foodName, mealCategory, mealName, mealSteps, mealTimeLabel, tagLabel, timeAgo } from '../i18n/l10n'
+import { dayKey, nextDays } from '../lib/dates'
+import { activePoll } from '../lib/planning'
+import { foodInfo, useApp } from '../state/AppContext'
 import type { Meal } from '../types'
 import { tintFor } from './MealCard'
+import { useAddMissing } from './PickCard'
 import { useToast } from './Toast'
-import { Button, Sheet, cx } from './ui'
+import { Button, Chip, Sheet, cx } from './ui'
 
 export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClose: () => void; onEdit?: (m: Meal) => void }) {
   const app = useApp()
   const toast = useToast()
   const { t, lang } = useI18n()
   const [cooking, setCooking] = useState<Meal | null>(null)
+  const [planning, setPlanning] = useState(false)
+  useEffect(() => setPlanning(false), [meal?.id])
   const m = meal
   const ev = m ? evaluate(m, app.home, app.profile) : null
 
@@ -30,11 +35,14 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
   }
 
   const addToPantry = (key: string) => {
-    const c = INGREDIENT_MAP[key]
-    const label = ingredientLabel(key, m ?? undefined, app.home, lang)
-    app.addPantry({ key, name: c?.name ?? label.name, emoji: label.emoji, location: c?.location ?? 'pantry', category: c?.category ?? 'other' })
+    app.addPantry(foodInfo(key, app.home, m ?? undefined))
   }
 
+  const addMissing = useAddMissing()
+  const toBuy = ev?.missing.filter(k => !app.home?.shopping?.[k]) ?? []
+  const made = m ? Object.values(app.home?.history ?? {}).filter(h => h.mealId === m.id).sort((a, b) => b.at - a.at) : []
+  const poll = activePoll(app.home)
+  const plan = app.home?.plan ?? {}
   const steps = m ? mealSteps(m, lang) : []
 
   return (
@@ -51,6 +59,11 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
                 <div>
                   <h2 className="text-2xl font-extrabold tracking-tight">{mealName(m, lang)}</h2>
                   {m.description && <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">{m.description}</p>}
+                  {made.length > 0 && (
+                    <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">
+                      {made.length === 1 ? t('made_times_one', { when: timeAgo(made[0].at, t) }) : t('made_times', { n: made.length, when: timeAgo(made[0].at, t) })}
+                    </p>
+                  )}
                   {m.custom && m.createdByName && <p className="mt-1 text-xs text-ink-400">{t('added_by', { name: m.createdByName })}</p>}
                 </div>
                 <button
@@ -97,14 +110,22 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
                             <span className="flex size-6 items-center justify-center rounded-full bg-emerald-500 text-white"><Check className="size-3.5" strokeWidth={3} /></span>
                           </span>
                         ) : (
+                          <>
+                          {app.home?.shopping?.[k] && <span className="flex items-center gap-1 text-xs font-semibold text-ink-500 dark:text-ink-400"><ShoppingBasket className="size-3.5" /> {t('on_list')}</span>}
                           <button onClick={() => addToPantry(k)} className="flex items-center gap-1 rounded-full border border-ink-200 px-2.5 py-1 text-xs font-semibold text-ink-600 hover:bg-ink-100 dark:border-white/10 dark:text-ink-300 dark:hover:bg-white/8">
                             <Plus className="size-3" /> {t('i_have_it')}
                           </button>
+                          </>
                         )}
                       </li>
                     )
                   })}
                 </ul>
+                {toBuy.length > 0 && (
+                  <Button variant="dark" className="mt-3 w-full" onClick={() => addMissing(m, toBuy)}>
+                    <ShoppingBasket className="size-4" /> {toBuy.length === 1 ? t('add_missing_one', { name: foodName(toBuy[0], app.home, lang, m) }) : t('add_missing_many', { n: toBuy.length })}
+                  </Button>
+                )}
                 {!!m.optional?.length && (
                   <div className="mt-3">
                     <p className="mb-2 text-xs font-bold tracking-wide text-ink-400 uppercase">{t('nice_to_have')}</p>
@@ -155,8 +176,32 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
                 </Section>
               )}
 
+              {planning && (
+                <div className="mt-7">
+                  <p className="mb-2 text-sm font-bold">{t('plan_when')}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {nextDays(7).map(d => {
+                      const key = dayKey(d)
+                      const here = plan[key]?.mealId === m.id
+                      return (
+                        <Chip key={key} active={here} onClick={() => {
+                          app.setPlan({ [key]: here ? null : m.id })
+                          if (!here) { toast.success(t('planned_for', { day: dayLabel(d, lang, t) })); setPlanning(false) }
+                        }}>
+                          <span className="inline-block first-letter:uppercase">{dayLabel(d, lang, t)}</span>
+                        </Chip>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="mt-7 flex flex-wrap gap-2 pb-2">
                 <Button variant="primary" onClick={() => setCooking(m)}><ChefHat className="size-4" /> {t('we_cooked_it')}</Button>
+                <Button aria-expanded={planning} onClick={() => setPlanning(p => !p)}><CalendarPlus className="size-4" /> {t('plan_it')}</Button>
+                {poll && poll.options[m.id] === undefined && (
+                  <Button onClick={() => { app.addToPoll(m.id); toast.success(t('poll_added')) }}><Vote className="size-4" /> {t('poll_add')}</Button>
+                )}
                 {m.custom && onEdit && (
                   <Button onClick={() => { onClose(); onEdit(m) }}><Pencil className="size-4" /> {t('edit')}</Button>
                 )}
@@ -181,6 +226,7 @@ function CookedSheet({ meal, onClose, onDone }: { meal: Meal | null; onClose: ()
   const app = useApp()
   const toast = useToast()
   const { t, lang } = useI18n()
+  const [restock, setRestock] = useState(true)
   const [choice, setChoice] = useState<Record<string, 'out' | 'one'>>({})
   // The pantry items actually used (a substitute counts, e.g. whole wheat flour for "flour").
   const keys = meal ? [...new Set([...meal.ingredients, ...(meal.optional ?? [])].map(k => stockKey(app.home?.pantry, k)).filter((k): k is string => !!k))] : []
@@ -192,11 +238,11 @@ function CookedSheet({ meal, onClose, onDone }: { meal: Meal | null; onClose: ()
     return n
   })
   const picked = Object.keys(choice).length
+  const anyOut = Object.values(choice).includes('out')
   const finish = () => {
-    if (picked) {
-      app.cooked(Object.keys(choice).filter(k => choice[k] === 'out'), Object.keys(choice).filter(k => choice[k] === 'one'))
-      toast.success(t('cooked_done'))
-    }
+    if (!meal) return
+    app.cooked(meal, Object.keys(choice).filter(k => choice[k] === 'out'), Object.keys(choice).filter(k => choice[k] === 'one'), restock)
+    toast.success(t('cooked_logged'))
     setChoice({})
     onDone()
   }
@@ -228,6 +274,12 @@ function CookedSheet({ meal, onClose, onDone }: { meal: Meal | null; onClose: ()
           )
         })}
       </ul>
+      {anyOut && (
+        <label className="mt-4 flex cursor-pointer items-center gap-3 text-sm font-semibold">
+          <input type="checkbox" checked={restock} onChange={e => setRestock(e.target.checked)} className="size-5 accent-brand-500" />
+          {t('cooked_restock')}
+        </label>
+      )}
     </Sheet>
   )
 }

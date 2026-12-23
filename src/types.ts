@@ -53,6 +53,42 @@ export interface PantryItem {
   /** Where it came from: typed in Diners, or imported from a shopping trip. */
   source?: 'manual' | 'supermarkit'
   updatedAt?: number
+  /** When it was last bought (or taken out of the freezer). Freshness counts from here. */
+  freshAt?: number
+  /** A "use by" moment set by a person; wins over the estimate. */
+  useBy?: number | null
+}
+
+/** One time a home made a meal. Keyed by id in `Home.history`. */
+export interface HistoryEntry {
+  mealId: string
+  name: string
+  emoji: string
+  category: string
+  at: number
+  by: string
+}
+
+export interface ShoppingItem {
+  key: string
+  name: string
+  emoji: string
+  addedAt: number
+  addedBy?: string
+  done?: boolean
+  /** Meal this was added for, if any. */
+  mealId?: string | null
+}
+
+export interface PlanEntry { mealId: string; by: string }
+
+/** A vote on what to eat: everyone ticks every option they'd be happy with. */
+export interface Poll {
+  at: number
+  by: string
+  /** mealId -> position. */
+  options: Record<string, number>
+  votes: Record<string, { at: number; picks: string[] }>
 }
 
 /** What a home did with a purchase receipt from a connected shopping app. */
@@ -82,6 +118,11 @@ export interface Home {
   createdAt: number
   /** Receipt id -> what this home did with it (so every member sees each trip once). */
   purchaseImports?: Record<string, PurchaseImport>
+  history?: Record<string, HistoryEntry>
+  shopping?: Record<string, ShoppingItem>
+  /** Local date (YYYY-MM-DD) -> the meal planned for it. */
+  plan?: Record<string, PlanEntry>
+  poll?: Poll | null
 }
 
 export interface Profile {

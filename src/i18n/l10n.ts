@@ -1,9 +1,13 @@
 import { APPLIANCE_MAP } from '../data/appliances'
-import { CATEGORY_LABELS, LOCATIONS } from '../data/ingredients'
+import { CATEGORY_LABELS, INGREDIENT_MAP, LOCATIONS } from '../data/ingredients'
 import { MEALS_HE } from '../data/meals.he'
 import { MEAL_CATEGORY_HE, MEAL_TIME_LABELS, TAG_LABELS } from '../data/meals'
 import { MOODS, type Mood } from '../lib/filters'
 import type { IngredientCategory, Meal, MealTag, MealTime, StorageLocation } from '../types'
+import { ingredientLabel } from '../lib/filters'
+import { dayKey } from '../lib/dates'
+import type { Reason } from '../lib/rank'
+import type { Home } from '../types'
 import type { Lang, T } from '.'
 
 /** Localized names for the built-in data. Custom meals keep the name their author typed. */
@@ -40,4 +44,29 @@ export function timeAgo(ms: number, t: T): string {
   if (h < 24) return t('hours_ago', { n: h })
   const days = Math.round(h / 24)
   return days === 1 ? t('yesterday') : t('days_ago', { n: days })
+}
+
+/** Food name in the current language; typed-in foods keep their own name. */
+export function foodName(key: string, home: Home | null, lang: Lang, meal?: Meal): string {
+  const own = INGREDIENT_MAP[key] ? undefined : home?.shopping?.[key]?.name
+  return own ?? ingredientLabel(key, meal, home, lang).name
+}
+
+export function reasonText(r: Reason, meal: Meal, home: Home | null, lang: Lang, t: T): string {
+  const names = (keys: string[]) => keys.slice(0, 3).map(k => foodName(k, home, lang, meal)).join(', ')
+  switch (r.id) {
+    case 'soon': return t('r_soon', { list: names(r.keys) })
+    case 'missing': return t('r_missing', { list: names(r.keys) })
+    case 'check': return t('r_check', { list: names(r.keys) })
+    case 'ago': return t('r_ago', { n: r.days })
+    case 'quick': return t('r_quick', { n: r.minutes })
+    default: return t(`r_${r.id}`)
+  }
+}
+
+export function dayLabel(d: Date, lang: Lang, t: T): string {
+  const today = new Date()
+  if (dayKey(d) === dayKey(today)) return t('today')
+  if (dayKey(d) === dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12))) return t('tomorrow')
+  return d.toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { weekday: 'long' })
 }

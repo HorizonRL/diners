@@ -1,20 +1,27 @@
 import { AnimatePresence } from 'motion/react'
-import { Dices, Search, SlidersHorizontal, Sparkles, Wrench } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Search, SlidersHorizontal, Sparkles, Wrench, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { FreshnessCard } from '../components/FreshnessCard'
+import { KitchenSetup } from '../components/KitchenSetup'
 import { MealCard } from '../components/MealCard'
 import { MealDetail } from '../components/MealDetail'
 import { MealEditor } from '../components/MealEditor'
+import { PickCard } from '../components/PickCard'
+import { PollCard } from '../components/PollCard'
 import { Surprise } from '../components/Surprise'
 import { Button, Chip, Empty, Field, Segmented, Sheet, cx, inputClass } from '../components/ui'
-import { MEAL_CATEGORIES, MEAL_TIME_LABELS } from '../data/meals'
+import { MEAL_CATEGORIES } from '../data/meals'
 import { DEFAULT_FILTERS, MOODS, mealTimeNow, runFilters, type Availability, type Filters, type Mood } from '../lib/filters'
+import { dayKey } from '../lib/dates'
+import { rankContext } from '../lib/rank'
+import { useNow } from '../lib/useNow'
 import { usePersistent } from '../lib/usePersistent'
 import { firstName } from '../lib/backend'
 import { useApp } from '../state/AppContext'
-import type { Meal, MealTime } from '../types'
+import type { Meal } from '../types'
 import type { Tab } from '../App'
 import { useI18n } from '../i18n'
-import { mealCategory, mealTimeLabel, moodLabel } from '../i18n/l10n'
+import { foodName, mealCategory, mealTimeLabel, moodLabel } from '../i18n/l10n'
 
 const CAL_OPTIONS = [null, 300, 500, 700] as const
 const TIME_OPTIONS = [null, 10, 20, 30, 45] as const
@@ -23,17 +30,33 @@ export function Decide({ go }: { go: (t: Tab) => void }) {
   const app = useApp()
   const { t, lang, arrow } = useI18n()
   const pantryCount = Object.keys(app.home?.pantry ?? {}).length
-  const [f, setF] = usePersistent<Filters>('diners-filters', () => ({
+  const now = useNow()
+  const day = dayKey(now)
+  const slot = `${day} ${mealTimeNow(new Date(now))}`
+  const [f, setF] = usePersistent<Filters & { slot?: string }>('diners-filters', () => ({
     ...DEFAULT_FILTERS,
     mealTime: mealTimeNow(),
     availability: pantryCount >= 4 ? 'almost' : 'all',
+    slot,
   }))
+  // Follow the clock: a choice made at breakfast shouldn't still be on at dinner.
+  useEffect(() => {
+    if (f.slot !== slot) setF(p => ({ ...p, slot, mealTime: mealTimeNow(new Date(now)) }))
+  }, [f.slot, slot, now, setF])
+  // "Something else" is a no for today only, and only on this device.
+  const [passed, setPassed] = usePersistent<{ day: string; ids: string[] }>('diners-passed', { day, ids: [] }, localStorage)
+  const passedToday = useMemo(() => (passed.day === day ? passed.ids : []), [passed, day])
+  const [setup, setSetup] = useState(false)
   const [open, setOpen] = useState<Meal | null>(null)
   const [editing, setEditing] = useState<Meal | null>(null)
   const [surprise, setSurprise] = useState(false)
   const [moreFilters, setMoreFilters] = useState(false)
 
-  const result = useMemo(() => runFilters(app.meals, f, app.home, app.profile, lang), [app.meals, f, app.home, app.profile, lang])
+  const result = useMemo(
+    () => runFilters(app.meals, f, app.home, app.profile, lang, rankContext(app.home, { now, mealTime: f.mealTime, passed: passedToday })),
+    [app.meals, f, app.home, app.profile, lang, now, passedToday],
+  )
+  const ideas = result.shown.length ? result.shown : result.all
   const patch = (p: Partial<Filters>) => setF(prev => ({ ...prev, ...p }))
   const toggleMood = (m: Mood) => patch({ moods: f.moods.includes(m) ? f.moods.filter(x => x !== m) : [...f.moods, m] })
   const extraCount = f.categories.length + (f.maxCalories ? 1 : 0) + (f.maxMinutes ? 1 : 0) + (f.respectAppliances ? 0 : 1)
@@ -49,80 +72,71 @@ export function Decide({ go }: { go: (t: Tab) => void }) {
         <h1 className="mt-0.5 text-3xl font-extrabold tracking-tight md:text-4xl">{t('decide_title')}</h1>
       </header>
 
-      {/* Hero */}
-      <section className="relative overflow-hidden rounded-[2rem] bg-ink-900 p-5 text-white md:p-7 dark:bg-ink-850 dark:ring-1 dark:ring-white/8">
-        <div className="pointer-events-none absolute -end-16 -top-24 size-72 rounded-full bg-brand-500/40 blur-3xl" />
-        <div className="pointer-events-none absolute -start-10 -bottom-28 size-64 rounded-full bg-amber-400/20 blur-3xl" />
-        <div className="relative">
-          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:px-0">
-            {(['any', 'breakfast', 'lunch', 'dinner', 'snack'] as const).map(x => (
-              <button
-                key={x}
-                onClick={() => patch({ mealTime: x })}
-                className={cx(
-                  'h-10 shrink-0 rounded-full px-4 text-sm font-semibold transition active:scale-95',
-                  f.mealTime === x ? 'bg-white text-ink-900' : 'bg-white/10 text-white/80 hover:bg-white/15',
-                )}
-              >
-                {x === 'any' ? t('anytime') : `${MEAL_TIME_LABELS[x as MealTime].emoji} ${mealTimeLabel(x as MealTime, lang)}`}
-              </button>
-            ))}
-          </div>
-          <div className="mt-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-            <div>
-              <p className="text-4xl font-extrabold tracking-tight md:text-5xl">
-                {result.shown.length} <span className="text-white/50">{result.shown.length === 1 ? t('ideas_one') : t('ideas_many')}</span>
-              </p>
-              <p className="mt-1 text-sm text-white/60">
-                {t('ideas_summary', { ready: result.ready.length, almost: result.almost.length - result.ready.length })}
-              </p>
-            </div>
-            <button
-              onClick={() => setSurprise(true)}
-              className="group flex h-16 items-center justify-center gap-3 rounded-2xl bg-brand-500 px-7 text-lg font-bold shadow-[0_10px_40px_-10px_rgb(255_90_31/0.9)] transition hover:bg-brand-400 active:scale-[0.97]"
-            >
-              <Dices className="size-6 transition group-hover:rotate-[24deg]" />
-              {t('surprise_me')}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {pantryCount < 3 && (
-        <button onClick={() => go('kitchen')} className="card flex w-full items-center gap-4 p-4 text-start transition hover:shadow-lift">
+      {pantryCount < 5 && (
+        <button onClick={() => setSetup(true)} className="card flex w-full items-center gap-4 p-4 text-start transition hover:shadow-lift">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-2xl dark:bg-brand-500/15">🧊</span>
           <span className="flex-1">
             <span className="block font-bold">{t('stock_title')}</span>
             <span className="block text-sm text-ink-500 dark:text-ink-400">{t('stock_body')}</span>
           </span>
-          <span className="text-sm font-bold text-brand-500">{t('stock_cta')} {arrow}</span>
+          <span className="text-sm font-bold whitespace-nowrap text-brand-500">{t('stock_cta')} {arrow}</span>
         </button>
       )}
 
-      {/* Moods */}
-      <section>
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-extrabold tracking-wide uppercase">{t('mood_title')}</h2>
-          {(f.moods.length > 0 || extraCount > 0) && (
-            <button className="text-sm font-semibold text-brand-500" onClick={() => setF(p => ({ ...DEFAULT_FILTERS, mealTime: p.mealTime, availability: p.availability }))}>
-              {t('clear')}
-            </button>
-          )}
-        </div>
-        <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
-          <Chip active={moreFilters || extraCount > 0} onClick={() => setMoreFilters(true)}>
-            <SlidersHorizontal className="size-4" /> {t('filters')}{extraCount > 0 && ` · ${extraCount}`}
+      {/* What you're in the mood for: changes the pick right below */}
+      <div role="group" aria-label={t('mood_title')} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
+        {(f.moods.length > 0 || extraCount > 0 || f.uses) && (
+          <Chip onClick={() => setF(p => ({ ...DEFAULT_FILTERS, slot: p.slot, mealTime: p.mealTime, availability: p.availability }))}>
+            <X className="size-4" /> {t('clear')}
           </Chip>
-          {MOODS.map(m => (
-            <Chip key={m.id} active={f.moods.includes(m.id)} onClick={() => toggleMood(m.id)}>
-              <span>{m.emoji}</span> {moodLabel(m.id, lang)}
-            </Chip>
+        )}
+        <Chip active={moreFilters || extraCount > 0} onClick={() => setMoreFilters(true)}>
+          <SlidersHorizontal className="size-4" /> {t('filters')}{extraCount > 0 && ` · ${extraCount}`}
+        </Chip>
+        {[...MOODS].sort((a, b) => Number(f.moods.includes(b.id)) - Number(f.moods.includes(a.id))).map(m => (
+          <Chip key={m.id} active={f.moods.includes(m.id)} onClick={() => toggleMood(m.id)}>
+            <span>{m.emoji}</span> {moodLabel(m.id, lang)}
+          </Chip>
+        ))}
+      </div>
+
+      <PickCard
+        list={ideas}
+        onOpen={setOpen}
+        onPass={id => setPassed({ day, ids: [...passedToday, id] })}
+        onDice={() => setSurprise(true)}
+      >
+        <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5 md:mx-0 md:px-0">
+          {(['breakfast', 'lunch', 'dinner', 'snack', 'any'] as const).map(x => (
+            <button
+              key={x}
+              aria-pressed={f.mealTime === x}
+              onClick={() => patch({ mealTime: x })}
+              className={cx(
+                'h-10 shrink-0 rounded-full px-3.5 text-sm font-semibold transition active:scale-95',
+                f.mealTime === x ? 'bg-white text-ink-900' : 'bg-white/10 text-white/80 hover:bg-white/15',
+              )}
+            >
+              {x === 'any' ? t('anytime') : mealTimeLabel(x, lang)}
+            </button>
           ))}
         </div>
-      </section>
+      </PickCard>
+
+      <PollCard list={ideas} now={now} onOpen={setOpen} />
+
+      <FreshnessCard now={now} uses={f.uses} onUses={key => patch({ uses: key })} />
 
       {/* Results */}
       <section>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <h2 className="text-xl font-extrabold tracking-tight">{t('all_ideas')}</h2>
+          {f.uses && (
+            <button onClick={() => patch({ uses: null })} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-amber-100 px-3 text-sm font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
+              {t('soon_filter', { name: foodName(f.uses, app.home, lang) })} <X className="size-4" />
+            </button>
+          )}
+        </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Segmented<Availability>
             value={f.availability}
@@ -154,7 +168,7 @@ export function Decide({ go }: { go: (t: Tab) => void }) {
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 {f.availability !== 'all' && <Button onClick={() => patch({ availability: 'all' })}>{t('show_everything')}</Button>}
-                <Button variant="primary" onClick={() => go('kitchen')}><Sparkles className="size-4" /> {t('update_kitchen')}</Button>
+                <Button variant="primary" onClick={() => (pantryCount < 5 ? setSetup(true) : go('kitchen'))}><Sparkles className="size-4" /> {t('update_kitchen')}</Button>
               </div>
             }
           >
@@ -169,8 +183,9 @@ export function Decide({ go }: { go: (t: Tab) => void }) {
         )}
       </section>
 
-      <Surprise open={surprise} pool={result.shown.length ? result.shown : result.all} onClose={() => setSurprise(false)} onOpenMeal={setOpen} />
+      <Surprise open={surprise} pool={ideas} onClose={() => setSurprise(false)} onOpenMeal={setOpen} />
       <MealDetail meal={open} onClose={() => setOpen(null)} onEdit={setEditing} />
+      <KitchenSetup open={setup} onClose={() => setSetup(false)} />
       <MealEditor open={!!editing} meal={editing} onClose={() => setEditing(null)} />
 
       <Sheet open={moreFilters} onClose={() => setMoreFilters(false)} title={t('filters')}

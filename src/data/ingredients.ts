@@ -24,6 +24,7 @@ const rows: Row[] = [
   ['steak', 'Steak', 'סטייק', '🥩', 'protein', 'fridge', undefined, 'entrecote|סינטה|אנטריקוט'],
   ['salmon', 'Salmon', 'סלמון', '🐟', 'protein', 'fridge'],
   ['shrimp', 'Shrimp', 'שרימפס', '🦐', 'protein', 'freezer', undefined, 'prawns'],
+  ['white-fish', 'White fish fillet', 'פילה דג', '🐟', 'protein', 'freezer', undefined, 'fish|tilapia|cod|sea bass|אמנון|דניס|לברק|מושט|בקלה|נסיכת הנילוס|דג'],
   ['tofu', 'Tofu', 'טופו', '⬜', 'protein', 'fridge'],
   ['bacon', 'Bacon', 'בייקון', '🥓', 'protein', 'fridge'],
   ['sausages', 'Sausages', 'נקניקיות', '🌭', 'protein', 'fridge', undefined, 'hot dogs|נקניקייה'],
@@ -130,7 +131,9 @@ const rows: Row[] = [
   ['frozen-fruit', 'Frozen fruit', 'פירות קפואים', '🍓', 'frozen', 'freezer', undefined, 'frozen berries'],
   ['frozen-pizza', 'Frozen pizza', 'פיצה קפואה', '🍕', 'frozen', 'freezer', undefined, 'pizza'],
   ['frozen-fries', 'Frozen fries', "צ'יפס קפוא", '🍟', 'frozen', 'freezer', undefined, 'fries|chips|צ׳יפס|ציפס'],
-  ['frozen-dumplings', 'Frozen dumplings', 'כיסונים קפואים', '🥟', 'frozen', 'freezer', undefined, 'dumplings|gyoza|כיסונים|פלמני|בורקס'],
+  ['frozen-dumplings', 'Frozen dumplings', 'כיסונים קפואים', '🥟', 'frozen', 'freezer', undefined, 'dumplings|gyoza|כיסונים|פלמני'],
+  ['frozen-burekas', 'Frozen burekas', 'בורקס קפוא', '🥐', 'frozen', 'freezer', undefined, 'burekas|bourekas|בורקס|בורקסים'],
+  ['malawach', 'Malawach', 'מלאווח', '🫓', 'frozen', 'freezer', undefined, 'malawah|ג׳חנון|מלווח'],
   ['frozen-chicken-schnitzel', 'Frozen chicken schnitzel', 'שניצל עוף קפוא', '🍗', 'frozen', 'freezer', 1, 'chicken schnitzel|breaded chicken|שניצל עוף|שניצל'],
   ['corn-schnitzel', 'Frozen corn schnitzel', 'שניצל תירס קפוא', '🌽', 'frozen', 'freezer', undefined, 'corn schnitzel|שניצל תירס'],
   ['soy-schnitzel', 'Frozen soy schnitzel', 'שניצל סויה קפוא', '🌱', 'frozen', 'freezer', undefined, 'soy schnitzel|vegan schnitzel|veggie schnitzel|שניצל סויה|שניצל צמחי|שניצל טבעול'],
@@ -148,13 +151,22 @@ export const INGREDIENT_MAP: Record<string, Ingredient> = Object.fromEntries(ING
 export const SUBSTITUTES: Record<string, string[]> = {
   flour: ['flour-self-raising', 'flour-whole-wheat', 'flour-whole-self-raising', 'flour-spelt', 'flour-spelt-whole', 'flour-bread'],
   'frozen-chicken-schnitzel': ['soy-schnitzel', 'corn-schnitzel'],
+  'canned-tomatoes': ['tomato-sauce', 'tomatoes'],
+  'tomato-sauce': ['canned-tomatoes'],
+  'chicken-breast': ['chicken-thighs'],
+  'chicken-thighs': ['chicken-breast'],
+  mozzarella: ['cheese'],
+  buns: ['finger-rolls'],
+  'finger-rolls': ['buns'],
+  honey: ['silan'],
 }
 
 /** The pantry key that covers a recipe ingredient: the ingredient itself, else a substitute that's in stock. */
 export function stockKey(pantry: Record<string, unknown> | undefined, key: string): string | undefined {
   if (!pantry) return undefined
-  if (pantry[key]) return key
-  return SUBSTITUTES[key]?.find(k => pantry[k])
+  // An item counted down to 0 is still listed in the kitchen, but there's nothing to cook with.
+  const have = (k: string) => !!pantry[k] && (pantry[k] as { qty?: number | null }).qty !== 0
+  return have(key) ? key : SUBSTITUTES[key]?.find(have)
 }
 
 export const CATEGORY_LABELS: Record<IngredientCategory, { en: string; he: string }> = {
@@ -243,3 +255,7 @@ export function searchIngredients(text: string, limit = 8): Ingredient[] {
   const contains = INGREDIENTS.filter(i => !starts.includes(i) && hay(i).some(h => h.includes(q)))
   return [...starts, ...contains].slice(0, limit)
 }
+
+const HOUSEHOLD = /נייר|מגבו|סבון|שמפו|מרכך|אקונומיקה|שקיות|חיתול|כביסה|מדיח|ניקוי|נקיון|ניקיון|דאודורנט|משחת שיניים|סוללות|נרות|toilet|paper|tissue|wipes|soap|shampoo|conditioner|detergent|bleach|bags|foil|diaper|deodorant|toothpaste|batter(y|ies)|cleaner|sponge/i
+/** Shopping that isn't food (toilet paper, soap): it belongs on the list but not in the kitchen. */
+export const isHousehold = (key: string, name: string) => !INGREDIENT_MAP[key] && HOUSEHOLD.test(name)

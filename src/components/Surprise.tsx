@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Clock, Dumbbell, Flame, RefreshCw, ThumbsDown, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { pickRandom, type Evaluated } from '../lib/filters'
+import { pickRandom } from '../lib/filters'
+import type { Ranked } from '../lib/rank'
 import { useApp } from '../state/AppContext'
 import type { Meal } from '../types'
 import { tintFor } from './MealCard'
@@ -13,14 +14,14 @@ import { mealName } from '../i18n/l10n'
 /** Full-screen "slot machine" that lands on a random meal from the current filters. */
 export function Surprise({ open, pool, onClose, onOpenMeal }: {
   open: boolean
-  pool: Evaluated[]
+  pool: Ranked[]
   onClose: () => void
   onOpenMeal: (m: Meal) => void
 }) {
   const app = useApp()
   const toast = useToast()
   const { t, lang, arrow } = useI18n()
-  const [current, setCurrent] = useState<Evaluated | null>(null)
+  const [current, setCurrent] = useState<Ranked | null>(null)
   const [spinning, setSpinning] = useState(false)
   const timer = useRef<number | null>(null)
   const poolRef = useRef(pool)

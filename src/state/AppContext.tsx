@@ -2,9 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { backend } from '../lib/getBackend'
 import { firstName } from '../lib/backend'
 import { BUILT_IN_MEALS } from '../data/meals'
-import { allMeals } from '../lib/filters'
+import { INGREDIENT_MAP, isHousehold } from '../data/ingredients'
+import { DAY, dayKey } from '../lib/dates'
+import { allMeals, ingredientLabel } from '../lib/filters'
+import { activePoll } from '../lib/planning'
 import { mergeQty } from '../lib/inventory'
-import type { AppUser, Home, Meal, PantryItem, Profile, QtyUnit } from '../types'
+import type { AppUser, Home, Meal, PantryItem, Profile, QtyUnit, ShoppingItem } from '../types'
 import { useToast } from '../components/Toast'
 import { useI18n, type T } from '../i18n'
 import { en } from '../i18n/strings'
@@ -18,6 +21,17 @@ export interface IncomingItem {
   category: PantryItem['category']
   qty: number | null
   unit: QtyUnit | null
+}
+
+export type Food = Omit<PantryItem, 'addedAt' | 'addedBy'>
+
+/** Catalog details for a food key; unknown foods keep the name they were given. */
+export function foodInfo(key: string, home: Home | null, meal?: Meal): Food {
+  const c = INGREDIENT_MAP[key]
+  if (c) return { key, name: c.name, emoji: c.emoji, location: c.location, category: c.category }
+  const own = home?.shopping?.[key]
+  const l = own ?? ingredientLabel(key, meal, home)
+  return { key, name: l.name, emoji: l.emoji, location: 'pantry', category: 'other' }
 }
 
 interface AppState {
@@ -43,9 +57,25 @@ interface AppState {
   removePantry(key: string): void
   movePantry(key: string, location: PantryItem['location']): void
   setPantryQty(key: string, qty: number | null, unit?: QtyUnit | null): void
+  /** Adds several things at once (first-time setup, a pasted list). Things already there are left alone. */
+  addPantryMany(items: Food[]): void
+  /** Overrides the freshness estimate; null goes back to it. */
+  setUseBy(key: string, useBy: number | null): void
   toggleAppliance(id: string): void
-  /** After cooking: removes what ran out and takes one off counted items that were used. */
-  cooked(ranOut: string[], usedOne: string[]): void
+  /** Records the meal, removes what ran out (optionally onto the shopping list) and takes one off counted items. */
+  cooked(meal: Meal, ranOut: string[], usedOne: string[], restock: boolean): void
+  removeHistory(id: string): void
+  // shopping + planning
+  addShopping(items: Pick<Food, 'key' | 'name' | 'emoji'>[], mealId?: string): void
+  setShoppingDone(key: string, done: boolean): void
+  removeShopping(keys: string[]): void
+  /** Ticked items leave the list and go into the kitchen. */
+  putAwayShopping(): void
+  setPlan(days: Record<string, string | null>): void
+  startPoll(mealIds: string[]): void
+  addToPoll(mealId: string): void
+  vote(picks: string[]): void
+  endPoll(): void
   /** Adds a shopping trip to a home's kitchen and remembers that the home handled that receipt. */
   importPurchase(homeId: string, receiptIds: string[], items: IncomingItem[]): Promise<void>
   skipPurchase(homeId: string, receiptIds: string[]): Promise<void>
@@ -57,6 +87,16 @@ interface AppState {
   // profile
   setProfileField(path: string[], value: unknown): Promise<void>
 }
+
+type Write = [path: string[], value: unknown]
+
+/** Buying more of something restarts its freshness clock; an amount of 0 goes back to "some". */
+const restocked = (p: PantryItem, now: number): Write[] => [
+  [['pantry', p.key, 'freshAt'], now],
+  [['pantry', p.key, 'useBy'], null],
+  [['pantry', p.key, 'updatedAt'], now],
+  ...(p.qty === 0 ? [[['pantry', p.key, 'qty'], null] as Write] : []),
+]
 
 const Ctx = createContext<AppState | null>(null)
 
@@ -141,6 +181,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const h = home
     const tr = tRef.current
     const setHome = (path: string[], v: unknown) => { if (h) run(backend.setHomeField(h.id, path, v)) }
+    const update = (writes: Write[]) => { if (h && writes.length) run(backend.updateHomeFields(h.id, writes)) }
+    const offList = (keys: string[]): Write[] => keys.filter(k => h?.shopping?.[k]).map(k => [['shopping', k], undefined])
+    const shoppingEntry = (i: Pick<Food, 'key' | 'name' | 'emoji'>, mealId?: string): ShoppingItem =>
+      ({ key: i.key, name: i.name, emoji: i.emoji, addedAt: Date.now(), addedBy: user?.uid, done: false, mealId: mealId ?? null })
     const setProf = (path: string[], v: unknown) => { if (user) run(backend.setProfileField(user.uid, path, v)) }
     return {
       user,
@@ -179,10 +223,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       addPantry(item) {
         const now = Date.now()
-        setHome(['pantry', item.key], { source: 'manual', ...item, addedAt: now, updatedAt: now, addedBy: user?.uid })
+        update([
+          [['pantry', item.key], { source: 'manual', ...item, addedAt: now, updatedAt: now, addedBy: user?.uid }],
+          ...offList([item.key]),
+        ])
+      },
+      addPantryMany(items) {
+        const now = Date.now()
+        const fresh = items.filter(i => !h?.pantry[i.key])
+        update([
+          ...fresh.map((i): Write => [['pantry', i.key], { source: 'manual', ...i, addedAt: now, updatedAt: now, addedBy: user?.uid }]),
+          ...offList(fresh.map(i => i.key)),
+        ])
       },
       removePantry(key) { setHome(['pantry', key], undefined) },
-      movePantry(key, location) { setHome(['pantry', key, 'location'], location) },
+      movePantry(key, location) {
+        const p = h?.pantry[key]
+        if (!p || p.location === location) return
+        const writes: Write[] = [[['pantry', key, 'location'], location]]
+        // Freezing stops the clock; taking something out starts it again.
+        if (location === 'freezer') writes.push([['pantry', key, 'useBy'], null])
+        else if (p.location === 'freezer') writes.push([['pantry', key, 'freshAt'], Date.now()], [['pantry', key, 'useBy'], null])
+        update(writes)
+      },
+      setUseBy(key, useBy) { if (h?.pantry[key]) setHome(['pantry', key, 'useBy'], useBy) },
       setPantryQty(key, qty, unit) {
         if (!h?.pantry[key]) return
         const writes: [string[], unknown][] = [
@@ -193,18 +257,61 @@ export function AppProvider({ children }: { children: ReactNode }) {
         run(backend.updateHomeFields(h.id, writes))
       },
       toggleAppliance(id) { setHome(['appliances', id], h?.appliances[id] ? undefined : true) },
-      cooked(ranOut, usedOne) {
-        if (!h) return
-        const writes: [string[], unknown][] = []
-        for (const k of ranOut) writes.push([['pantry', k], undefined])
+      cooked(meal, ranOut, usedOne, restock) {
+        if (!h || !user) return
+        const now = Date.now()
+        const writes: Write[] = [[['history', String(now)], {
+          mealId: meal.id, name: meal.name, emoji: meal.emoji, category: meal.category, at: now, by: user.uid,
+        }]]
+        // Keep the last 4 months; older meals don't affect suggestions.
+        for (const [id, e] of Object.entries(h.history ?? {})) if (now - e.at > 120 * DAY) writes.push([['history', id], undefined])
+        for (const k of ranOut) {
+          writes.push([['pantry', k], undefined])
+          if (restock) writes.push([['shopping', k], shoppingEntry(h.pantry[k] ?? foodInfo(k, h, meal))])
+        }
         for (const k of usedOne) {
           const p = h.pantry[k]
           if (!p || ranOut.includes(k) || p.qty == null) continue
           const left = Math.round((p.qty - 1) * 1000) / 1000
           writes.push(left > 0 ? [['pantry', k, 'qty'], left] : [['pantry', k], undefined])
         }
-        run(backend.updateHomeFields(h.id, writes))
+        // Dinner is settled, so the vote is over.
+        if (activePoll(h)?.options[meal.id] !== undefined) writes.push([['poll'], null])
+        update(writes)
       },
+      removeHistory(id) { setHome(['history', id], undefined) },
+      addShopping(items, mealId) {
+        update(items.filter(i => !h?.shopping?.[i.key]).map((i): Write => [['shopping', i.key], shoppingEntry(i, mealId)]))
+      },
+      setShoppingDone(key, done) { if (h?.shopping?.[key]) setHome(['shopping', key, 'done'], done) },
+      removeShopping(keys) { update(offList(keys)) },
+      putAwayShopping() {
+        if (!h) return
+        const now = Date.now()
+        const done = Object.values(h.shopping ?? {}).filter(i => i.done)
+        update(done.flatMap((i): Write[] => [
+          ...(isHousehold(i.key, i.name) ? [] : h.pantry[i.key]
+            ? restocked(h.pantry[i.key], now)
+            : [[['pantry', i.key], { ...foodInfo(i.key, h), source: 'manual', addedAt: now, updatedAt: now, addedBy: user?.uid }] as Write]),
+          [['shopping', i.key], undefined],
+        ]))
+      },
+      setPlan(days) {
+        if (!h || !user) return
+        const today = dayKey()
+        const writes = Object.entries(days).map(([d, mealId]): Write => [['plan', d], mealId ? { mealId, by: user.uid } : undefined])
+        for (const d of Object.keys(h.plan ?? {})) if (d < today && !(d in days)) writes.push([['plan', d], undefined])
+        update(writes)
+      },
+      startPoll(mealIds) {
+        if (user) setHome(['poll'], { at: Date.now(), by: user.uid, options: Object.fromEntries(mealIds.map((id, i) => [id, i])), votes: {} })
+      },
+      addToPoll(mealId) {
+        const poll = activePoll(h)
+        if (poll && poll.options[mealId] === undefined) setHome(['poll', 'options', mealId], Math.max(-1, ...Object.values(poll.options)) + 1)
+      },
+      vote(picks) { if (user && activePoll(h)) setHome(['poll', 'votes', user.uid], { at: Date.now(), picks }) },
+      endPoll() { setHome(['poll'], null) },
       async importPurchase(homeId, receiptIds, items) {
         const target = sortedHomes.find(x => x.id === homeId)
         if (!target || !user) return
@@ -220,7 +327,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const existing = target.pantry[it.key]
           if (existing) {
             const q = mergeQty({ qty: existing.qty ?? null, unit: existing.unit ?? null }, it)
-            writes.push([['pantry', it.key, 'qty'], q.qty], [['pantry', it.key, 'unit'], q.unit], [['pantry', it.key, 'updatedAt'], now])
+            writes.push([['pantry', it.key, 'qty'], q.qty], [['pantry', it.key, 'unit'], q.unit], [['pantry', it.key, 'updatedAt'], now],
+              [['pantry', it.key, 'freshAt'], now], [['pantry', it.key, 'useBy'], null])
           } else {
             writes.push([['pantry', it.key], {
               key: it.key, name: it.name, emoji: it.emoji, location: it.location, category: it.category,
@@ -228,6 +336,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             }])
           }
         }
+        // Bought, so off the shopping list.
+        for (const k of merged.keys()) if (target.shopping?.[k]) writes.push([['shopping', k], undefined])
         for (const id of receiptIds) writes.push([['purchaseImports', id], { status: 'added', by: user.uid, at: now, count: merged.size }])
         await backend.updateHomeFields(homeId, writes)
         toast.success(tr('sm_added_toast', { n: merged.size }))

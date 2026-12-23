@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, ChevronDown, Home as HomeIcon, Plus, Refrigerator, Settings as SettingsIcon, Sparkles, UtensilsCrossed } from 'lucide-react'
+import { Check, ChevronDown, Home as HomeIcon, Plus, Refrigerator, Settings as SettingsIcon, ShoppingBasket, Sparkles, UtensilsCrossed } from 'lucide-react'
 import { useState } from 'react'
 import { Avatar, cx } from './components/ui'
 import { usePersistent } from './lib/usePersistent'
@@ -8,16 +8,18 @@ import { Homes } from './screens/Homes'
 import { Kitchen } from './screens/Kitchen'
 import { Login } from './screens/Login'
 import { Meals } from './screens/Meals'
+import { Shop } from './screens/Shop'
 import { Settings, useTheme } from './screens/Settings'
 import { useApp } from './state/AppContext'
 import { useI18n } from './i18n'
 import type { StringKey } from './i18n/strings'
 
-export type Tab = 'decide' | 'kitchen' | 'meals' | 'homes' | 'settings'
+export type Tab = 'decide' | 'kitchen' | 'shop' | 'meals' | 'homes' | 'settings'
 
 const NAV: { id: Tab; label: StringKey; icon: typeof Sparkles }[] = [
   { id: 'decide', label: 'nav_decide', icon: Sparkles },
   { id: 'kitchen', label: 'nav_kitchen', icon: Refrigerator },
+  { id: 'shop', label: 'nav_shop', icon: ShoppingBasket },
   { id: 'meals', label: 'nav_meals', icon: UtensilsCrossed },
   { id: 'homes', label: 'nav_homes', icon: HomeIcon },
   { id: 'settings', label: 'nav_settings', icon: SettingsIcon },
@@ -32,6 +34,7 @@ export default function App() {
   if (app.user === undefined || (app.user && !app.ready)) return <Splash />
   if (!app.user) return <Login />
 
+  const toBuy = Object.values(app.home?.shopping ?? {}).filter(i => !i.done).length
   const go = (t: Tab) => { setTab(t); window.scrollTo({ top: 0 }) }
 
   return (
@@ -56,6 +59,7 @@ export default function App() {
               {tab === n.id && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-2xl bg-white shadow-soft dark:bg-white/8" transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }} />}
               <n.icon className={cx('relative size-5', tab === n.id && 'text-brand-500')} />
               <span className="relative">{t(n.label)}</span>
+              {n.id === 'shop' && toBuy > 0 && <span className="relative ms-auto text-xs font-bold text-ink-400">{toBuy}</span>}
             </button>
           ))}
         </nav>
@@ -81,20 +85,22 @@ export default function App() {
               <NoHome onGo={() => go('homes')} />
             ) : tab === 'decide' ? <Decide go={go} />
               : tab === 'kitchen' ? <Kitchen />
+              : tab === 'shop' ? <Shop />
               : tab === 'meals' ? <Meals />
               : tab === 'homes' ? <Homes />
               : <Settings />}
         </motion.div>
       </main>
 
-      {/* Mobile tab bar */}
+      {/* Mobile tab bar. Settings is behind the avatar in the top bar. */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-ink-100/80 bg-[#faf8f5]/90 pb-safe backdrop-blur-xl md:hidden dark:border-white/6 dark:bg-ink-950/90">
         <div className="mx-auto flex max-w-md">
-          {NAV.map(n => (
-            <button key={n.id} onClick={() => go(n.id)} className={cx('flex flex-1 flex-col items-center gap-1 pt-2.5 pb-1 text-[11px] font-semibold transition', tab === n.id ? 'text-ink-900 dark:text-white' : 'text-ink-400')}>
+          {NAV.filter(n => n.id !== 'settings').map(n => (
+            <button key={n.id} onClick={() => go(n.id)} className={cx('relative flex flex-1 flex-col items-center gap-1 pt-2.5 pb-1 text-[11px] font-semibold transition', tab === n.id ? 'text-ink-900 dark:text-white' : 'text-ink-400')}>
               <span className={cx('flex h-8 w-14 items-center justify-center rounded-full transition', tab === n.id && 'bg-brand-500 text-white')}>
                 <n.icon className="size-5" />
               </span>
+              {n.id === 'shop' && toBuy > 0 && <span className="absolute start-1/2 top-1.5 ms-2 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-ink-900 px-1 text-[10px] font-bold text-white ring-2 ring-[#faf8f5] dark:bg-white dark:text-ink-900 dark:ring-ink-950">{toBuy}</span>}
               {t(n.label)}
             </button>
           ))}

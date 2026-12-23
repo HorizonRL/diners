@@ -6,15 +6,19 @@ Diners suggests meals based on what's actually in your kitchen. You keep a food 
 
 ## Features
 
-- **Decide**: meal-time chips (breakfast / lunch / dinner / snack), mood chips (lazy, quick, after workout, high protein, light, small, big, healthy, comfort, no cooking, veggie, vegan, sweet, spicy, favorites), and filters for calories, time, category and "only my appliances". Results are split into *Ready now*, *Almost* (missing 1–2 things) and *All*.
-- **Surprise me**: a random pick from the current filters. Meals you can make right now and your favorites come up more often.
-- **Kitchen**: one-tap quick add of common foods, free-text add for anything else, grouped by fridge / freezer / pantry. Tap an item to set an amount (units, packs, kg, g, l, ml) or move it. After cooking, **We made it** takes one off what was used or removes what ran out. You can also register 15 appliance types (stove, oven, microwave, air fryer, toaster oven, Ninja grill, sandwich press, blender and more).
-- **Meals**: 80 built-in meals, plus your own custom meals (ingredients, nice-to-haves, appliances, time, calories, protein, size, tags and steps). Custom meals belong to the home, so everyone in it sees them.
+- **Decide**: one pick for right now, with the reasons: you have everything, it uses up food that won't keep, it's a favorite, you haven't made it lately. **Something else** passes on it for today. Meal-time and mood chips (lazy, quick, after workout, high protein, light, veggie and more) change the pick, and filters cover calories, time, category and appliances. Every other idea is listed below in the same order: *Ready now*, *Almost* (missing 1–2 things) and *All*.
+- **Random pick** 🎲: a spin through the current ideas. Better matches come up more often.
+- **Vote**: in a home with two or more people, put the top ideas to a vote. Everyone ticks what they'd be happy with, and the app says when you all agree.
+- **Shopping list**: shared by the home. Add what a meal is missing in one tap; things that run out go on it too. *Worth buying* shows the single items that would complete the most meals. Ticked items go into the kitchen. **Copy list** gives plain lines you can paste into SuperMarkit.
+- **Week plan**: plan meals by day, or let Diners fill the week with variety and what's at home, then add everything that's missing to the list.
+- **Use first**: fresh food gets an estimated use-by date (you can change it). Food near its date is suggested first, and older food raises a "still there?" question. These are rough reminders, not food-safety advice.
+- **Kitchen**: fill it in one go (tick a list or paste one), one-tap quick add of common foods, free-text add for anything else, grouped by fridge / freezer / pantry. Tap an item to set an amount (units, packs, kg, g, l, ml) or move it. After cooking, **We made it** remembers the meal, takes one off what was used and removes what ran out. You can also register 15 appliance types (stove, oven, microwave, air fryer, toaster oven, Ninja grill, sandwich press, blender and more).
+- **Meals**: 106 built-in meals, plus your own custom meals (ingredients, nice-to-haves, appliances, time, calories, protein, size, tags and steps). Custom meals belong to the home, so everyone in it sees them.
 - **Not for me** 👎: hides a meal from your suggestions. It's personal, and you can undo it in Settings.
 - **Homes**: a home is a food bank, appliances and custom meals. You can belong to several homes and switch between them. To share one, send its invite code or link (`/?join=CODE`).
 - **Google sign-in**: your preferences, favorites and hidden meals are saved per user.
 - **SuperMarkit integration** (optional): after a shopping trip in [SuperMarkit](https://supermarkit-b698b.firebaseapp.com), opening Diners shows a popup with what was bought. You pick what goes into the kitchen, where each item is stored and which home gets it, then add it. Amounts are added to what you already have (g↔kg, ml↔l), household items are left out, and you can also skip a trip or decide later. Connect it in Settings.
-- **English / עברית**: the whole app, including all 80 meals, in Hebrew with a full right-to-left layout. Switch in Settings or on the sign-in screen.
+- **English / עברית**: the whole app, including all 106 meals, in Hebrew with a full right-to-left layout. Switch in Settings or on the sign-in screen.
 - Light and dark mode, mobile-first layout, and you can install it as a PWA (add to home screen).
 
 ## Run it
@@ -61,7 +65,7 @@ To test locally without touching either real project, run SuperMarkit's emulator
 | Collection | What's inside |
 |---|---|
 | `users/{uid}` | name, photo, `activeHomeId`, `favorites{mealId:true}`, `banned{mealId:true}`, `integrations.supermarkit{email,connectedAt,autoPopup}` |
-| `homes/{homeId}` | name, emoji, `memberIds[]`, `members{uid:{name,photo}}`, `pantry{key:{…,qty,unit,source}}`, `appliances{id:true}`, `customMeals{id:meal}`, `inviteCode`, `purchaseImports{receiptId:{status,by,at}}` |
+| `homes/{homeId}` | name, emoji, `memberIds[]`, `members{uid:{name,photo}}`, `pantry{key:{…,qty,unit,source}}`, `appliances{id:true}`, `customMeals{id:meal}`, `inviteCode`, `purchaseImports{receiptId:{status,by,at}}`, `history{id:{mealId,at,by}}`, `shopping{key:{…,done,mealId}}`, `plan{date:{mealId,by}}`, `poll{at,by,options,votes}` |
 | `invites/{code}` | `homeId`, `createdBy` (lets a non-member find and join a home) |
 
 Nested maps are updated one field at a time, so two people editing the same kitchen at once don't overwrite each other.
@@ -71,10 +75,10 @@ Nested maps are updated one field at a time, so two people editing the same kitc
 ```
 src/
   data/        ingredients, appliances and built-in meals (easy to extend)
-  lib/         filtering + random pick, backend (Firebase / local demo)
+  lib/         filtering, ranking (rank.ts), freshness, week plan + shopping (planning.ts), backend (Firebase / local demo)
   state/       AppContext: auth, profile, homes, actions
-  components/  UI kit, meal card / detail / editor, surprise picker
-  screens/     Decide, Kitchen, Meals, Homes, Settings, Login
+  components/  UI kit, meal card / detail / editor, pick card, vote, random picker
+  screens/     Decide, Kitchen, Shop, Meals, Homes, Settings, Login
 ```
 
 To add built-in meals, add a row to `src/data/meals.ts`. To add foods to quick add, edit `src/data/ingredients.ts`.
