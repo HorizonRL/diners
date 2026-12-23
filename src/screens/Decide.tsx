@@ -1,6 +1,8 @@
 import { AnimatePresence } from 'motion/react'
 import { Search, SlidersHorizontal, Sparkles, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { AskMade } from '../components/AskMade'
+import { DietEditor } from '../components/DietEditor'
 import { FreshnessCard } from '../components/FreshnessCard'
 import { KitchenSetup } from '../components/KitchenSetup'
 import { MealCard } from '../components/MealCard'
@@ -9,9 +11,11 @@ import { MealEditor } from '../components/MealEditor'
 import { PickCard } from '../components/PickCard'
 import { PollCard } from '../components/PollCard'
 import { Surprise } from '../components/Surprise'
+import { useToast } from '../components/Toast'
 import { Button, Chip, Empty, Field, Segmented, Sheet, cx, inputClass } from '../components/ui'
 import { MEAL_CATEGORIES } from '../data/meals'
 import { DEFAULT_FILTERS, MOODS, mealTimeNow, runFilters, type Availability, type Filters, type Mood } from '../lib/filters'
+import { hasDiet } from '../lib/diet'
 import { dayKey } from '../lib/dates'
 import { rankContext } from '../lib/rank'
 import { useNow } from '../lib/useNow'
@@ -21,13 +25,14 @@ import { useApp } from '../state/AppContext'
 import type { Meal } from '../types'
 import type { Tab } from '../App'
 import { useI18n } from '../i18n'
-import { foodName, mealCategory, mealTimeLabel, moodLabel } from '../i18n/l10n'
+import { foodName, mealCategory, mealName, mealTimeLabel, moodLabel } from '../i18n/l10n'
 
 const CAL_OPTIONS = [null, 300, 500, 700] as const
 const TIME_OPTIONS = [null, 10, 20, 30, 45] as const
 
 export function Decide({ go }: { go: (t: Tab) => void }) {
   const app = useApp()
+  const toast = useToast()
   const { t, lang, arrow } = useI18n()
   const pantryCount = Object.keys(app.home?.pantry ?? {}).length
   const now = useNow()
@@ -46,6 +51,17 @@ export function Decide({ go }: { go: (t: Tab) => void }) {
   // "Something else" is a no for today only, and only on this device.
   const [passed, setPassed] = usePersistent<{ day: string; ids: string[] }>('diners-passed', { day, ids: [] }, localStorage)
   const passedToday = useMemo(() => (passed.day === day ? passed.ids : []), [passed, day])
+  const [awayRaw, setAway] = usePersistent<{ day: string; ids: string[] }>('diners-away', { day, ids: [] }, localStorage)
+  const away = useMemo(() => (awayRaw.day === day ? awayRaw.ids : []), [awayRaw, day])
+  const members = app.home?.memberIds ?? []
+  // Only worth asking who's eating when it can change the answer.
+  const askWho = members.length > 1 && members.some(id => hasDiet(app.home?.diets?.[id]))
+  const [dietOpen, setDietOpen] = useState(false)
+  const pass = (m: Meal) => {
+    setPassed({ day, ids: [...passedToday, m.id] })
+    if (m.leftoverOf) return
+    if (app.passOn(m.id) === 4) toast.info(t('skip_often', { name: mealName(m, lang) }), { label: t('stop_suggesting'), run: () => app.setBanned(m.id, true) })
+  }
   const [setup, setSetup] = useState(false)
   const [open, setOpen] = useState<Meal | null>(null)
   const [editing, setEditing] = useState<Meal | null>(null)
@@ -53,8 +69,8 @@ export function Decide({ go }: { go: (t: Tab) => void }) {
   const [moreFilters, setMoreFilters] = useState(false)
 
   const result = useMemo(
-    () => runFilters(app.meals, f, app.home, app.profile, lang, rankContext(app.home, { now, mealTime: f.mealTime, passed: passedToday })),
-    [app.meals, f, app.home, app.profile, lang, now, passedToday],
+    () => runFilters(app.meals, f, app.home, app.profile, lang, rankContext(app.home, { now, mealTime: f.mealTime, passed: passedToday, away, passes: app.profile?.passes })),
+    [app.meals, f, app.home, app.profile, lang, now, passedToday, away],
   )
   const ideas = result.shown.length ? result.shown : result.all
   const patch = (p: Partial<Filters>) => setF(prev => ({ ...prev, ...p }))
@@ -83,6 +99,19 @@ export function Decide({ go }: { go: (t: Tab) => void }) {
         </button>
       )}
 
+      <AskMade now={now} />
+
+      {askWho && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-ink-500 dark:text-ink-400">{t('eating')}</span>
+          {members.map(id => (
+            <Chip key={id} size="sm" active={!away.includes(id)} onClick={() => setAway({ day, ids: away.includes(id) ? away.filter(x => x !== id) : [...away, id] })}>
+              {firstName(app.home!.members[id]?.name ?? '?')}
+            </Chip>
+          ))}
+        </div>
+      )}
+
       {/* What you're in the mood for: changes the pick right below */}
       <div role="group" aria-label={t('mood_title')} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
         {(f.moods.length > 0 || extraCount > 0 || f.uses) && (
@@ -103,7 +132,7 @@ export function Decide({ go }: { go: (t: Tab) => void }) {
       <PickCard
         list={ideas}
         onOpen={setOpen}
-        onPass={id => setPassed({ day, ids: [...passedToday, id] })}
+        onPass={pass}
         onDice={() => setSurprise(true)}
       >
         <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5 md:mx-0 md:px-0">
@@ -122,6 +151,20 @@ export function Decide({ go }: { go: (t: Tab) => void }) {
           ))}
         </div>
       </PickCard>
+
+      {app.profile && !app.profile.diet && pantryCount >= 5 && (
+        <section className="card flex flex-wrap items-center gap-3 p-4 md:p-5">
+          <span className="text-3xl">🥗</span>
+          <div className="min-w-40 flex-1">
+            <p className="font-bold">{t('diet_nudge')}</p>
+            <p className="text-sm text-ink-500 dark:text-ink-400">{t('diet_nudge_body')}</p>
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="dark" onClick={() => setDietOpen(true)}>{t('diet_nudge_yes')}</Button>
+            <Button size="sm" onClick={() => app.setDiet({})}>{t('diet_nudge_no')}</Button>
+          </div>
+        </section>
+      )}
 
       <PollCard list={ideas} now={now} onOpen={setOpen} />
 
@@ -185,6 +228,7 @@ export function Decide({ go }: { go: (t: Tab) => void }) {
 
       <Surprise open={surprise} pool={ideas} onClose={() => setSurprise(false)} onOpenMeal={setOpen} />
       <MealDetail meal={open} onClose={() => setOpen(null)} onEdit={setEditing} />
+      <Sheet open={dietOpen} onClose={() => setDietOpen(false)} title={t('diet_title')} footer={<Button variant="primary" className="w-full" onClick={() => { if (!app.profile?.diet) app.setDiet({}); setDietOpen(false) }}>{t('done')}</Button>}><DietEditor /></Sheet>
       <KitchenSetup open={setup} onClose={() => setSetup(false)} />
       <MealEditor open={!!editing} meal={editing} onClose={() => setEditing(null)} />
 

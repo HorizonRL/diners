@@ -2,6 +2,7 @@ import { INGREDIENT_MAP, stockKey } from '../data/ingredients'
 import type { Home, Meal, MealTime, Profile } from '../types'
 import type { Lang } from '../i18n'
 import { MEALS_HE } from '../data/meals.he'
+import { homeDiets, mealFits, trimOptional } from './diet'
 import { rank, rankContext, usedKeys, type RankContext, type Ranked } from './rank'
 
 export type Mood =
@@ -95,15 +96,39 @@ export function evaluate(meal: Meal, home: Home | null, profile: Profile | null)
   }
 }
 
+/** Pantry keys of cooked food waiting to be eaten: this prefix plus the meal's id. */
+export const LEFTOVER = 'leftover-'
+
+export function leftoverName(key: string, name: string, lang: Lang): string {
+  return lang === 'he' ? `${MEALS_HE[key.slice(LEFTOVER.length)]?.[0] ?? name} (שאריות)` : `${name} (leftovers)`
+}
+
+function leftoverMeals(meals: Meal[], home: Home | null): Meal[] {
+  return Object.values(home?.pantry ?? {}).filter(p => p.key.startsWith(LEFTOVER)).map(p => {
+    const id = p.key.slice(LEFTOVER.length)
+    const from = meals.find(m => m.id === id)
+    return {
+      id: p.key, leftoverOf: id, name: p.name, emoji: p.emoji, category: from?.category ?? 'Frozen & easy',
+      mealTimes: [...new Set<MealTime>(['lunch', 'dinner', ...(from?.mealTimes ?? [])])],
+      minutes: 5, calories: from?.calories ?? 500, protein: from?.protein ?? 20, estimated: from ? from.estimated : ['calories', 'protein'],
+      size: from?.size ?? 'medium', appliances: [], ingredients: [p.key], optional: [], tags: from?.tags ?? [],
+      steps: ['Reheat until steaming hot all the way through'],
+    }
+  })
+}
+
 export function allMeals(builtIn: Meal[], home: Home | null): Meal[] {
   const custom = Object.values(home?.customMeals ?? {}).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-  return [...custom, ...builtIn]
+  const meals = [...custom, ...builtIn]
+  const diets = homeDiets(home)
+  return [...leftoverMeals(meals, home), ...meals.map(m => trimOptional(m, diets))]
 }
 
 export function ingredientLabel(key: string, meal?: Meal, home?: Home | null, lang: Lang = 'en'): { name: string; emoji: string } {
   const c = INGREDIENT_MAP[key]
   if (c) return { name: lang === 'he' ? c.he : c.name, emoji: c.emoji }
   const p = home?.pantry?.[key]
+  if (p && key.startsWith(LEFTOVER)) return { name: leftoverName(key, p.name, lang), emoji: p.emoji }
   if (p) return { name: p.name, emoji: p.emoji }
   const label = meal?.labels?.[key]
   return { name: label ?? key.replace(/-/g, ' ').replace(/^./, s => s.toUpperCase()), emoji: '🥄' }
@@ -131,6 +156,9 @@ export function runFilters(
     if (banned[meal.id]) continue
     // Today's planned meal shows for lunch and dinner whatever its usual time is.
     const planned = ctx.plannedToday === meal.id && (f.mealTime === 'lunch' || f.mealTime === 'dinner')
+    // Leftovers follow the diet of the meal they came from.
+    const source = meal.leftoverOf ? meals.find(m => m.id === meal.leftoverOf) ?? meal : meal
+    if (!planned && !mealFits(source, ctx.diets)) continue
     if (f.mealTime !== 'any' && !planned && !meal.mealTimes.includes(f.mealTime)) continue
     if (f.categories.length && !f.categories.includes(meal.category)) continue
     if (f.maxCalories != null && meal.calories > f.maxCalories) continue

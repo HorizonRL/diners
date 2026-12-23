@@ -1,5 +1,6 @@
 import { ExternalLink, Languages, LogOut, Monitor, Moon, RotateCcw, ShoppingCart, Sun } from 'lucide-react'
 import { useEffect } from 'react'
+import { DietEditor } from '../components/DietEditor'
 import { Avatar, Button, Segmented } from '../components/ui'
 import { BUILT_IN_MEALS } from '../data/meals'
 import { useI18n, type Lang } from '../i18n'
@@ -76,6 +77,11 @@ export function Settings() {
             ]}
           />
         </div>
+      </section>
+
+      <section className="card p-5">
+        <h2 className="font-bold">{t('diet_title')}</h2>
+        <DietEditor />
       </section>
 
       <SuperMarkitCard />

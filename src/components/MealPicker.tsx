@@ -15,7 +15,7 @@ export function MealPicker({ day, onClose, onPick }: { day: Date | null; onClose
   const list = useMemo(() => {
     if (!day) return []
     const ctx = rankContext(app.home, { now: day.getTime(), mealTime: q ? 'any' : 'dinner' })
-    return runFilters(app.meals, { ...DEFAULT_FILTERS, mealTime: q ? 'any' : 'dinner', availability: 'all', search: q }, app.home, app.profile, lang, ctx).all
+    return runFilters(app.meals, { ...DEFAULT_FILTERS, mealTime: q ? 'any' : 'dinner', availability: 'all', search: q }, app.home, app.profile, lang, ctx).all.filter(e => !e.meal.leftoverOf)
   }, [day, q, app.home, app.meals, app.profile, lang])
   const close = () => { setQ(''); onClose() }
 

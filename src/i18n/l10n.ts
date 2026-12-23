@@ -4,16 +4,18 @@ import { MEALS_HE } from '../data/meals.he'
 import { MEAL_CATEGORY_HE, MEAL_TIME_LABELS, TAG_LABELS } from '../data/meals'
 import { MOODS, type Mood } from '../lib/filters'
 import type { IngredientCategory, Meal, MealTag, MealTime, StorageLocation } from '../types'
-import { ingredientLabel } from '../lib/filters'
+import { ingredientLabel, leftoverName } from '../lib/filters'
 import { dayKey } from '../lib/dates'
 import type { Reason } from '../lib/rank'
 import type { Home } from '../types'
 import type { Lang, T } from '.'
 
 /** Localized names for the built-in data. Custom meals keep the name their author typed. */
-export const mealName = (m: Meal, lang: Lang) => (lang === 'he' && !m.custom && MEALS_HE[m.id]?.[0]) || m.name
+export const mealName = (m: Meal, lang: Lang) => (m.leftoverOf ? leftoverName(m.id, m.name, lang) : builtInName(m, lang))
+const builtInName = (m: Meal, lang: Lang) => (lang === 'he' && !m.custom && MEALS_HE[m.id]?.[0]) || m.name
 
 export function mealSteps(m: Meal, lang: Lang): string[] {
+  if (m.leftoverOf && lang === 'he') return ['מחממים היטב עד שהכול רותח ומעלה אדים']
   const he = lang === 'he' && !m.custom ? MEALS_HE[m.id]?.[1] : undefined
   return (he ? he.split('|') : m.steps ?? []).filter(Boolean)
 }

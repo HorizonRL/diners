@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { CalendarCheck, Check, ChefHat, CircleHelp, Clock, Dices, Flame, Heart, Leaf, RefreshCw, ShoppingBasket, Sparkles } from 'lucide-react'
+import { CalendarCheck, Check, ChefHat, CircleHelp, Clock, Dices, Flame, Heart, Leaf, Microwave, RefreshCw, ShoppingBasket, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useI18n } from '../i18n'
 import { foodName, mealName, reasonText } from '../i18n/l10n'
@@ -10,7 +10,7 @@ import { useToast } from './Toast'
 import { cx } from './ui'
 
 const ICONS: Record<Reason['id'], ReactNode> = {
-  planned: <CalendarCheck />, soon: <Leaf />, ready: <Check />, check: <CircleHelp />, missing: <ShoppingBasket />,
+  planned: <CalendarCheck />, leftover: <Microwave />, soon: <Leaf />, ready: <Check />, check: <CircleHelp />, missing: <ShoppingBasket />,
   favorite: <Heart />, ours: <ChefHat />, ago: <RefreshCw />, new: <Sparkles />, quick: <Clock />,
 }
 
@@ -42,7 +42,7 @@ export function runnersUp(list: Ranked[], n = 3): Ranked[] {
 export function PickCard({ list, onOpen, onPass, onDice, children }: {
   list: Ranked[]
   onOpen: (m: Meal) => void
-  onPass: (id: string) => void
+  onPass: (m: Meal) => void
   onDice: () => void
   children: ReactNode
 }) {
@@ -101,9 +101,9 @@ export function PickCard({ list, onOpen, onPass, onDice, children }: {
 
             <div className="mt-6 flex flex-wrap gap-2">
               <button onClick={() => onOpen(m)} className="flex h-13 flex-1 items-center justify-center gap-2 rounded-2xl bg-brand-500 px-6 font-bold whitespace-nowrap transition hover:bg-brand-400 active:scale-[0.97] md:flex-none">
-                {t('pick_make')} {arrow}
+                {t(m.leftoverOf ? 'pick_reheat' : 'pick_make')} {arrow}
               </button>
-              <button onClick={() => onPass(m.id)} disabled={list.length < 2} className="flex h-13 flex-1 items-center justify-center gap-2 rounded-2xl bg-white/12 px-5 font-semibold whitespace-nowrap transition hover:bg-white/20 active:scale-[0.97] disabled:opacity-40 md:flex-none">
+              <button onClick={() => onPass(m)} disabled={list.length < 2} className="flex h-13 flex-1 items-center justify-center gap-2 rounded-2xl bg-white/12 px-5 font-semibold whitespace-nowrap transition hover:bg-white/20 active:scale-[0.97] disabled:opacity-40 md:flex-none">
                 <RefreshCw className="size-4" /> {t('pick_other')}
               </button>
               <button onClick={onDice} aria-label={t('pick_dice')} title={t('pick_dice')} className="flex size-13 items-center justify-center rounded-2xl bg-white/12 transition hover:bg-white/20 active:scale-[0.97]">

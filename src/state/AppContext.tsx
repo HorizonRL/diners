@@ -4,10 +4,10 @@ import { firstName } from '../lib/backend'
 import { BUILT_IN_MEALS } from '../data/meals'
 import { INGREDIENT_MAP, isHousehold } from '../data/ingredients'
 import { DAY, dayKey } from '../lib/dates'
-import { allMeals, ingredientLabel } from '../lib/filters'
+import { LEFTOVER, allMeals, ingredientLabel } from '../lib/filters'
 import { activePoll } from '../lib/planning'
 import { mergeQty } from '../lib/inventory'
-import type { AppUser, Home, Meal, PantryItem, Profile, QtyUnit, ShoppingItem } from '../types'
+import type { AppUser, Diet, Home, Meal, PantryItem, Profile, QtyUnit, ShoppingItem } from '../types'
 import { useToast } from '../components/Toast'
 import { useI18n, type T } from '../i18n'
 import { en } from '../i18n/strings'
@@ -32,6 +32,16 @@ export function foodInfo(key: string, home: Home | null, meal?: Meal): Food {
   const own = home?.shopping?.[key]
   const l = own ?? ingredientLabel(key, meal, home)
   return { key, name: l.name, emoji: l.emoji, location: 'pantry', category: 'other' }
+}
+
+export interface CookResult {
+  ranOut: string[]
+  /** Pantry key -> how much was used, in the unit the kitchen counts it in. */
+  used: Record<string, number>
+  restock: boolean
+  leftovers: boolean
+  /** When it was made, if not just now. */
+  at?: number
 }
 
 interface AppState {
@@ -62,8 +72,8 @@ interface AppState {
   /** Overrides the freshness estimate; null goes back to it. */
   setUseBy(key: string, useBy: number | null): void
   toggleAppliance(id: string): void
-  /** Records the meal, removes what ran out (optionally onto the shopping list) and takes one off counted items. */
-  cooked(meal: Meal, ranOut: string[], usedOne: string[], restock: boolean): void
+  /** Records the meal, takes what was used off counted items, removes what ran out and keeps leftovers. */
+  cooked(meal: Meal, result: CookResult): void
   removeHistory(id: string): void
   // shopping + planning
   addShopping(items: Pick<Food, 'key' | 'name' | 'emoji'>[], mealId?: string): void
@@ -84,8 +94,16 @@ interface AppState {
   deleteMeal(id: string): void
   toggleFavorite(id: string): void
   setBanned(id: string, banned: boolean): void
+  /** Remembers a "something else"; returns how many times this meal was passed on in a row. */
+  passOn(id: string): number
+  setDiet(diet: Diet): void
   // profile
   setProfileField(path: string[], value: unknown): Promise<void>
+}
+
+const sameDiet = (a: Diet | undefined, b: Diet) => {
+  const sig = (d: Diet) => [!!d.kosher, !!d.vegetarian, !!d.vegan, ...Object.keys(d.avoid ?? {}).filter(k => d.avoid![k]).sort()].join()
+  return !!a && sig(a) === sig(b)
 }
 
 type Write = [path: string[], value: unknown]
@@ -156,6 +174,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const run = useCallback((p: Promise<unknown>) => {
     p.catch(e => toast.error(errText(e, tRef.current)))
   }, [toast])
+
+  // Copy my diet to every home I'm in, so the others' suggestions suit me too.
+  const diet = profile?.diet
+  useEffect(() => {
+    if (!user || !diet) return
+    for (const h of sortedHomes) {
+      if (!sameDiet(h.diets?.[user.uid], diet)) run(backend.setHomeField(h.id, ['diets', user.uid], diet))
+    }
+  }, [user, diet, sortedHomes, run])
 
   const switchHome = useCallback((id: string) => {
     if (user) run(backend.setProfileField(user.uid, ['activeHomeId'], id))
@@ -257,11 +284,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         run(backend.updateHomeFields(h.id, writes))
       },
       toggleAppliance(id) { setHome(['appliances', id], h?.appliances[id] ? undefined : true) },
-      cooked(meal, ranOut, usedOne, restock) {
+      cooked(meal, { ranOut, used, restock, leftovers, at }) {
         if (!h || !user) return
         const now = Date.now()
-        const writes: Write[] = [[['history', String(now)], {
-          mealId: meal.id, name: meal.name, emoji: meal.emoji, category: meal.category, at: now, by: user.uid,
+        const madeAt = at ?? now
+        const writes: Write[] = [[['history', String(madeAt)], {
+          mealId: meal.id, name: meal.name, emoji: meal.emoji, category: meal.category, at: madeAt, by: user.uid,
         }]]
         // Keep the last 4 months; older meals don't affect suggestions.
         for (const [id, e] of Object.entries(h.history ?? {})) if (now - e.at > 120 * DAY) writes.push([['history', id], undefined])
@@ -269,12 +297,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
           writes.push([['pantry', k], undefined])
           if (restock) writes.push([['shopping', k], shoppingEntry(h.pantry[k] ?? foodInfo(k, h, meal))])
         }
-        for (const k of usedOne) {
+        for (const [k, n] of Object.entries(used)) {
           const p = h.pantry[k]
           if (!p || ranOut.includes(k) || p.qty == null) continue
-          const left = Math.round((p.qty - 1) * 1000) / 1000
-          writes.push(left > 0 ? [['pantry', k, 'qty'], left] : [['pantry', k], undefined])
+          const left = Math.round((p.qty - n) * 1000) / 1000
+          if (left > 0) writes.push([['pantry', k, 'qty'], left])
+          else {
+            writes.push([['pantry', k], undefined])
+            if (restock) writes.push([['shopping', k], shoppingEntry(p)])
+          }
         }
+        if (leftovers) {
+          const key = LEFTOVER + meal.id
+          writes.push([['pantry', key], {
+            key, name: meal.name, emoji: meal.emoji, location: 'fridge', category: 'other', source: 'manual',
+            addedAt: madeAt, updatedAt: now, useBy: madeAt + 3 * DAY, addedBy: user.uid,
+          }])
+        }
+        if (profile?.passes?.[meal.id]) setProf(['passes', meal.id], undefined)
         // Dinner is settled, so the vote is over.
         if (activePoll(h)?.options[meal.id] !== undefined) writes.push([['poll'], null])
         update(writes)
@@ -298,9 +338,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       setPlan(days) {
         if (!h || !user) return
-        const today = dayKey()
+        // Yesterday stays, so the app can ask whether it was made.
+        const yesterday = dayKey(Date.now() - DAY)
         const writes = Object.entries(days).map(([d, mealId]): Write => [['plan', d], mealId ? { mealId, by: user.uid } : undefined])
-        for (const d of Object.keys(h.plan ?? {})) if (d < today && !(d in days)) writes.push([['plan', d], undefined])
+        for (const d of Object.keys(h.plan ?? {})) if (d < yesterday && !(d in days)) writes.push([['plan', d], undefined])
         update(writes)
       },
       startPoll(mealIds) {
@@ -355,6 +396,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       deleteMeal(id) { setHome(['customMeals', id], undefined) },
       toggleFavorite(id) { setProf(['favorites', id], profile?.favorites?.[id] ? undefined : true) },
+      passOn(id) {
+        const n = (profile?.passes?.[id]?.n ?? 0) + 1
+        setProf(['passes', id], { n, at: Date.now() })
+        return n
+      },
+      setDiet(diet) { setProf(['diet'], diet) },
       setBanned(id, banned) { setProf(['banned', id], banned ? true : undefined) },
       async setProfileField(path, v) {
         if (user) await backend.setProfileField(user.uid, path, v)

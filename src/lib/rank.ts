@@ -1,5 +1,7 @@
-import { stockKey } from '../data/ingredients'
-import type { Home, Meal } from '../types'
+import { INGREDIENT_MAP, stockKey } from '../data/ingredients'
+import { BUILT_IN_MEALS } from '../data/meals'
+import type { Diet, Home, Meal, Profile } from '../types'
+import { homeDiets } from './diet'
 import { dayKey, daysBetween } from './dates'
 import { kitchenFreshness } from './freshness'
 import type { Evaluated } from './filters'
@@ -7,6 +9,7 @@ import type { Evaluated } from './filters'
 /** Why a meal is being suggested, most convincing first. */
 export type Reason =
   | { id: 'planned' }
+  | { id: 'leftover' }
   | { id: 'soon'; keys: string[] }
   | { id: 'ready' }
   | { id: 'check'; keys: string[] }
@@ -33,18 +36,34 @@ export interface RankContext {
   recentCategories: Set<string>
   /** Meals the person passed on today. */
   passed: Set<string>
+  /** Meals the person keeps passing on -> how many times. */
+  skipped: Map<string, number>
+  /** Main ingredients (chicken, rice…) eaten in the last days -> how much to hold them back. */
+  recentMains: Map<string, number>
+  /** Everyone who's eating. */
+  diets: Diet[]
 }
 
-export function rankContext(home: Home | null, opts: { now?: number; mealTime?: string; passed?: string[] } = {}): RankContext {
+const BUILT_IN = new Map(BUILT_IN_MEALS.map(m => [m.id, m]))
+const MAIN_CATEGORIES = new Set(['protein', 'grains', 'bakery', 'frozen'])
+/** The ingredients that make two meals feel like the same meal. */
+export const mains = (m: Meal) => m.ingredients.filter(k => MAIN_CATEGORIES.has(INGREDIENT_MAP[k]?.category ?? ''))
+  .map(k => (k === 'chicken-thighs' ? 'chicken-breast' : k))
+const SKIP_MEMORY = 45
+
+export function rankContext(home: Home | null, opts: { now?: number; mealTime?: string; passed?: string[]; away?: string[]; passes?: Profile['passes'] } = {}): RankContext {
   const now = opts.now ?? Date.now()
   const made: RankContext['made'] = new Map()
   const recentCategories = new Set<string>()
+  const recentMains = new Map<string, number>()
   const history = Object.values(home?.history ?? {})
   for (const h of history) {
     const days = Math.max(0, daysBetween(h.at, now))
     const prev = made.get(h.mealId)
     made.set(h.mealId, { days: prev ? Math.min(prev.days, days) : days, times: (prev?.times ?? 0) + 1 })
     if (days <= 1) recentCategories.add(h.category)
+    const meal = BUILT_IN.get(h.mealId) ?? home?.customMeals?.[h.mealId]
+    if (meal && days <= 3) for (const k of mains(meal)) recentMains.set(k, Math.max(recentMains.get(k) ?? 0, [16, 16, 10, 5][days]))
   }
   const day = dayKey(now)
   const fresh = kitchenFreshness(home, now)
@@ -58,6 +77,9 @@ export function rankContext(home: Home | null, opts: { now?: number; mealTime?: 
     historySize: history.length,
     recentCategories,
     passed: new Set(opts.passed ?? []),
+    skipped: new Map(Object.entries(opts.passes ?? {}).filter(([, p]) => daysBetween(p.at, now) < SKIP_MEMORY).map(([id, p]) => [id, p.n])),
+    recentMains,
+    diets: homeDiets(home, opts.away),
   }
 }
 
@@ -88,6 +110,15 @@ export function rank(ev: Evaluated, ctx: RankContext, home: Home | null): Ranked
     reasons.push({ id: 'planned' })
   }
 
+  if (meal.leftoverOf) {
+    // Cooked food in the fridge comes before cooking more, unless it needs checking first.
+    const item = home?.pantry[meal.id]
+    if (ctx.check.has(meal.id)) { score -= 60; reasons.push({ id: 'check', keys: [meal.id] }) }
+    else { score += item?.location === 'freezer' ? 0 : 60; reasons.push({ id: 'leftover' }) }
+    if (ctx.passed.has(meal.id)) score -= 150
+    return { ...ev, score, reasons }
+  }
+
   const soon = usedKeys(meal, home?.pantry).filter(k => ctx.soon.has(k))
   if (soon.length) {
     score += Math.min(3, soon.length) * 10
@@ -105,18 +136,22 @@ export function rank(ev: Evaluated, ctx: RankContext, home: Home | null): Ranked
 
   const made = ctx.made.get(meal.id)
   if (made) {
-    if (made.days <= 1) score -= 60
-    else if (made.days <= 3) score -= 35
-    else if (made.days <= 6) score -= 15
-    else {
-      // Something this home makes again and again, and is due for.
-      score += Math.min(4, made.times) * 3
-      reasons.push({ id: 'ago', days: made.days })
-    }
+    if (made.days <= 1) score -= 70
+    else if (made.days <= 3) score -= 50
+    else if (made.days <= 6) score -= 34
+    else if (made.days <= 10) score -= 20
+    else if (made.days <= 14) score -= 8
+    // Something this home makes again and again, and is due for.
+    else score += Math.min(4, made.times) * 3
+    if (made.days >= 7) reasons.push({ id: 'ago', days: made.days })
   } else if (ctx.historySize >= 5) {
+    score += 5
     reasons.push({ id: 'new' })
   }
   if (ctx.recentCategories.has(meal.category)) score -= 8
+  score -= Math.min(26, mains(meal).reduce((n, k) => n + (ctx.recentMains.get(k) ?? 0), 0))
+  // One pass means "not today". A habit of passing means "not really my thing".
+  score -= Math.min(24, Math.max(0, (ctx.skipped.get(meal.id) ?? 0) - 1) * 6)
 
   const optional = meal.optional ?? []
   if (optional.length) score += (optional.filter(k => stockKey(home?.pantry, k)).length / optional.length) * 6
@@ -125,6 +160,6 @@ export function rank(ev: Evaluated, ctx: RankContext, home: Home | null): Ranked
   if (meal.minutes <= 15) { score += 3; reasons.push({ id: 'quick', minutes: meal.minutes }) }
   if (ctx.passed.has(meal.id)) score -= 150
 
-  score += daily(`${ctx.day}|${ctx.mealTime}|${meal.id}`) * 14
+  score += daily(`${ctx.day}|${ctx.mealTime}|${meal.id}`) * 16
   return { ...ev, score, reasons }
 }

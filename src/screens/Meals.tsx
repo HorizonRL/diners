@@ -28,7 +28,7 @@ export function Meals() {
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
     return app.meals
-      .filter(m => !app.profile?.banned[m.id])
+      .filter(m => !m.leftoverOf && !app.profile?.banned[m.id])
       .filter(m => view === 'all' || (view === 'mine' ? m.custom : app.profile?.favorites[m.id]))
       .filter(m => !cat || m.category === cat)
       .filter(m => !s || matchesSearch(m, s, app.home, lang))
@@ -41,7 +41,7 @@ export function Meals() {
     <div className="space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm font-semibold text-ink-500 dark:text-ink-400">{t('meals_summary', { n: app.meals.length, mine: mineCount })}</p>
+          <p className="text-sm font-semibold text-ink-500 dark:text-ink-400">{t('meals_summary', { n: app.meals.filter(m => !m.leftoverOf).length, mine: mineCount })}</p>
           <h1 className="mt-0.5 text-3xl font-extrabold tracking-tight md:text-4xl">{t('meals')}</h1>
         </div>
         <Button variant="primary" onClick={() => setEditor({ meal: null })}><Plus className="size-4" /> {t('new_meal')}</Button>

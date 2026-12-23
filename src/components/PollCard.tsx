@@ -1,5 +1,4 @@
 import { Check, PartyPopper, Share2, Vote, X } from 'lucide-react'
-import { BUILT_IN_MEALS } from '../data/meals'
 import { useI18n } from '../i18n'
 import { mealName } from '../i18n/l10n'
 import { activePoll, tally } from '../lib/planning'
@@ -33,7 +32,7 @@ export function PollCard({ list, now, onOpen }: { list: Ranked[]; now: number; o
     )
   }
 
-  const meals = new Map([...BUILT_IN_MEALS, ...Object.values(home.customMeals)].map(m => [m.id, m]))
+  const meals = new Map(app.meals.map(m => [m.id, m]))
   const { rows, voted, match } = tally(poll, home.memberIds)
   const mine = poll.votes?.[app.user.uid]?.picks
   const options = Object.entries(poll.options).sort((a, b) => a[1] - b[1]).map(([id]) => meals.get(id)).filter((m): m is Meal => !!m)

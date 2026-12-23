@@ -32,6 +32,8 @@ export interface Meal {
   /** Display names for ingredient keys that are not in the catalog (custom meals). */
   labels?: Record<string, string>
   custom?: boolean
+  /** Set on the stand-in for cooked food waiting in the fridge: the meal it came from. */
+  leftoverOf?: string
   createdBy?: string
   createdByName?: string
   updatedAt?: number
@@ -104,6 +106,15 @@ export interface Member {
   photo?: string | null
 }
 
+/** What one person eats. Kept on their profile and copied to their homes so suggestions suit everyone. */
+export interface Diet {
+  kosher?: boolean
+  vegetarian?: boolean
+  vegan?: boolean
+  /** Ingredient keys they never want. */
+  avoid?: Record<string, boolean>
+}
+
 export interface Home {
   id: string
   name: string
@@ -123,6 +134,8 @@ export interface Home {
   /** Local date (YYYY-MM-DD) -> the meal planned for it. */
   plan?: Record<string, PlanEntry>
   poll?: Poll | null
+  /** uid -> diet. Only current members' entries count. */
+  diets?: Record<string, Diet>
 }
 
 export interface Profile {
@@ -133,6 +146,9 @@ export interface Profile {
   activeHomeId?: string | null
   banned: Record<string, boolean>
   favorites: Record<string, boolean>
+  diet?: Diet
+  /** How often "Something else" was tapped on a meal since it was last made. */
+  passes?: Record<string, { n: number; at: number }>
   integrations?: {
     supermarkit?: { email: string; connectedAt: number; autoPopup?: boolean } | null
   }

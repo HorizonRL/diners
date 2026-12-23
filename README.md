@@ -6,13 +6,16 @@ Diners picks a meal based on what is actually in your kitchen, and tells you why
 
 ## Features
 
-- **Decide**: one pick for right now, with the reasons: you have everything, it uses up food that won't keep, it's a favorite, you haven't made it lately. **Something else** passes on it for today. Meal-time and mood chips (lazy, quick, after workout, high protein, light, veggie and more) change the pick, and filters cover calories, time, category and appliances. Every other idea is listed below in the same order: *Ready now*, *Almost* (missing 1–2 things) and *All*.
+- **Decide**: one pick for right now, with the reasons: you have everything, it uses up food that won't keep, it's a favorite, you haven't made it lately. **Something else** passes on it for today, and meals you keep passing on come up less. Meal-time and mood chips (lazy, quick, after workout, high protein, light, veggie and more) change the pick, and filters cover calories, time, category and appliances. Every other idea is listed below in the same order: *Ready now*, *Almost* (missing 1–2 things) and *All*.
+- **Cooking**: rough ingredient amounts for the number of people eating, then one big step at a time with timers taken from the recipe (several can run at once) and the screen kept on.
+- **Leftovers**: say there are some after cooking and they're suggested first for the next 3 days. If you planned or started a meal and never logged it, Diners asks whether you made it.
+- **What you eat**: kosher, vegetarian, vegan, or ingredients you never want. Suggestions suit everyone at home, and you can say who isn't eating tonight. Home members can see each other's settings. It only looks at ingredient names, so it doesn't replace checking labels for allergies.
 - **Random pick** 🎲: a spin through the current ideas. Better matches come up more often.
 - **Vote**: in a home with two or more people, put the top ideas to a vote. Everyone ticks what they'd be happy with, and the app says when you all agree.
 - **Shopping list**: shared by the home. Add what a meal is missing in one tap; things that run out go on it too. *Worth buying* shows the single items that would complete the most meals. Ticked items go into the kitchen. **Copy list** gives plain lines you can paste into SuperMarkit.
 - **Week plan**: plan meals by day, or let Diners fill the week with variety and what's at home, then add everything that's missing to the list.
 - **Use first**: fresh food gets an estimated use-by date (you can change it). Food near its date is suggested first, and older food raises a "still there?" question. These are rough reminders, not food-safety advice.
-- **Kitchen**: fill it in one go (tick a list or paste one), one-tap quick add of common foods, free-text add for anything else, grouped by fridge / freezer / pantry. Tap an item to set an amount (units, packs, kg, g, l, ml) or move it. After cooking, **We made it** remembers the meal, takes one off what was used and removes what ran out. You can also register 15 appliance types (stove, oven, microwave, air fryer, toaster oven, Ninja grill, sandwich press, blender and more).
+- **Kitchen**: fill it in one go (tick a list or paste one), one-tap quick add of common foods, free-text add for anything else, grouped by fridge / freezer / pantry. Tap an item to set an amount (units, packs, kg, g, l, ml) or move it. After cooking, **We made it** remembers the meal, takes the amount used off counted items and removes what ran out. You can also register 15 appliance types (stove, oven, microwave, air fryer, toaster oven, Ninja grill, sandwich press, blender and more).
 - **Meals**: 106 built-in meals, plus your own custom meals (ingredients, nice-to-haves, appliances, time, calories, protein, size, tags and steps). Custom meals belong to the home, so everyone in it sees them.
 - **Not for me** 👎: hides a meal from your suggestions. It's personal, and you can undo it in Settings.
 - **Homes**: a home is a food bank, appliances and custom meals. You can belong to several homes and switch between them. To share one, send its invite code or link (`/?join=CODE`).
@@ -64,8 +67,8 @@ To test locally without touching either real project, run SuperMarkit's emulator
 
 | Collection | What's inside |
 |---|---|
-| `users/{uid}` | name, photo, `activeHomeId`, `favorites{mealId:true}`, `banned{mealId:true}`, `integrations.supermarkit{email,connectedAt,autoPopup}` |
-| `homes/{homeId}` | name, emoji, `memberIds[]`, `members{uid:{name,photo}}`, `pantry{key:{…,qty,unit,source}}`, `appliances{id:true}`, `customMeals{id:meal}`, `inviteCode`, `purchaseImports{receiptId:{status,by,at}}`, `history{id:{mealId,at,by}}`, `shopping{key:{…,done,mealId}}`, `plan{date:{mealId,by}}`, `poll{at,by,options,votes}` |
+| `users/{uid}` | name, photo, `activeHomeId`, `favorites{mealId:true}`, `banned{mealId:true}`, `diet{kosher,vegetarian,vegan,avoid}`, `passes{mealId:{n,at}}`, `integrations.supermarkit{email,connectedAt,autoPopup}` |
+| `homes/{homeId}` | name, emoji, `memberIds[]`, `members{uid:{name,photo}}`, `pantry{key:{…,qty,unit,source}}`, `appliances{id:true}`, `customMeals{id:meal}`, `inviteCode`, `purchaseImports{receiptId:{status,by,at}}`, `history{id:{mealId,at,by}}`, `shopping{key:{…,done,mealId}}`, `plan{date:{mealId,by}}`, `poll{at,by,options,votes}`, `diets{uid:diet}` |
 | `invites/{code}` | `homeId`, `createdBy` (lets a non-member find and join a home) |
 
 Nested maps are updated one field at a time, so two people editing the same kitchen at once don't overwrite each other.
@@ -81,4 +84,4 @@ src/
   screens/     Decide, Kitchen, Shop, Meals, Homes, Settings, Login
 ```
 
-To add built-in meals, add a row to `src/data/meals.ts`. To add foods to quick add, edit `src/data/ingredients.ts`.
+To add built-in meals, add a row to `src/data/meals.ts` (and its Hebrew text to `meals.he.ts`); amounts that differ from the per-person defaults go in `src/data/amounts.ts`. To add foods to quick add, edit `src/data/ingredients.ts`.

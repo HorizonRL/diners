@@ -3,6 +3,7 @@ import { useI18n } from '../i18n'
 import { timeAgo } from '../i18n/l10n'
 import { DAY } from '../lib/dates'
 import { kitchenFreshness } from '../lib/freshness'
+import { LEFTOVER } from '../lib/filters'
 import { pantryName } from '../screens/Kitchen'
 import { useApp } from '../state/AppContext'
 import { useToast } from './Toast'
@@ -46,6 +47,7 @@ export function FreshnessCard({ now, uses, onUses }: { now: number; uses?: strin
               <Button size="sm" onClick={() => app.setUseBy(c.key, Date.now() + 2 * DAY)}><Check className="size-4" /> {t('check_good')}</Button>
               <Button size="sm" onClick={() => {
                 app.removePantry(c.key)
+                if (c.key.startsWith(LEFTOVER)) return toast.info(t('leftovers_done'))
                 toast.info(t('removed_item', { name: pantryName(c, lang) }), { label: t('add_to_list'), run: () => app.addShopping([c]) })
               }}><X className="size-4" /> {t('check_gone')}</Button>
             </div>

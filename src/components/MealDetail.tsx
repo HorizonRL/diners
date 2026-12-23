@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
-import { CalendarPlus, Check, ChefHat, Clock, Dumbbell, Flame, Heart, Pencil, Plus, ShoppingBasket, ThumbsDown, Trash2, Vote } from 'lucide-react'
+import { CalendarPlus, Check, ChefHat, Clock, Dumbbell, Flame, Heart, Minus, Pencil, Plus, ShoppingBasket, ThumbsDown, Trash2, Vote } from 'lucide-react'
 import { APPLIANCE_MAP } from '../data/appliances'
+import { amountFor, formatAmount } from '../data/amounts'
 import { stockKey } from '../data/ingredients'
 import { MEAL_TIME_LABELS, TAG_LABELS } from '../data/meals'
+import { homeDiets, mealFits } from '../lib/diet'
 import { evaluate, ingredientLabel } from '../lib/filters'
-import { formatQty } from '../lib/inventory'
+import { usePersistent } from '../lib/usePersistent'
 import { useI18n } from '../i18n'
 import { applianceName, dayLabel, foodName, mealCategory, mealName, mealSteps, mealTimeLabel, tagLabel, timeAgo } from '../i18n/l10n'
 import { dayKey, nextDays } from '../lib/dates'
@@ -13,15 +15,23 @@ import { activePoll } from '../lib/planning'
 import { foodInfo, useApp } from '../state/AppContext'
 import type { Meal } from '../types'
 import { tintFor } from './MealCard'
+import { CookedSheet } from './CookedSheet'
+import { CookMode } from './CookMode'
 import { useAddMissing } from './PickCard'
 import { useToast } from './Toast'
-import { Button, Chip, Sheet, cx } from './ui'
+import { Button, Chip, IconButton, Sheet, cx } from './ui'
+
+/** The last meal someone here started cooking, so the app can ask later whether it was made. */
+export const STARTED_KEY = 'diners-started'
+export interface Started { homeId: string; mealId: string; at: number }
 
 export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClose: () => void; onEdit?: (m: Meal) => void }) {
   const app = useApp()
   const toast = useToast()
   const { t, lang } = useI18n()
   const [cooking, setCooking] = useState<Meal | null>(null)
+  const [following, setFollowing] = useState<Meal | null>(null)
+  const [servings, setServings] = usePersistent<number>('diners-servings', () => Math.max(2, app.home?.memberIds.length ?? 2), localStorage)
   const [planning, setPlanning] = useState(false)
   useEffect(() => setPlanning(false), [meal?.id])
   const m = meal
@@ -66,6 +76,7 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
                   )}
                   {m.custom && m.createdByName && <p className="mt-1 text-xs text-ink-400">{t('added_by', { name: m.createdByName })}</p>}
                 </div>
+                {!m.leftoverOf && (
                 <button
                   onClick={() => app.toggleFavorite(m.id)}
                   aria-label={ev.favorite ? t('remove_favorite') : t('add_favorite')}
@@ -73,6 +84,7 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
                 >
                   <Heart className={cx('size-5', ev.favorite ? 'fill-brand-500 text-brand-500' : 'text-ink-400')} />
                 </button>
+                )}
               </div>
 
               <div className="mt-4 grid grid-cols-3 gap-2">
@@ -94,21 +106,32 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
                 {m.tags.map(x => <Pill key={x}>{TAG_LABELS[x]?.emoji} {tagLabel(x, lang)}</Pill>)}
               </div>
 
+              {!mealFits(m, homeDiets(app.home)) && (
+                <p className="mt-4 rounded-2xl bg-amber-100 p-3 text-sm font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">{t('diet_conflict')}</p>
+              )}
+
+              {!m.leftoverOf && <>
               <Section title={t('ingredients')} aside={ev.missing.length === 0 ? <span className="text-xs font-bold text-emerald-600">{t('have_everything')}</span> : <span className="text-xs font-bold text-ink-400">{t('n_missing', { n: ev.missing.length })}</span>}>
+                <div className="mb-1 flex items-center justify-between gap-3">
+                  <span className="text-sm text-ink-500 dark:text-ink-400">{t('amounts_for')}</span>
+                  <span className="flex items-center gap-1">
+                    <IconButton label={t('fewer')} disabled={servings <= 1} onClick={() => setServings(n => Math.max(1, n - 1))} className="bg-ink-100 disabled:opacity-40 dark:bg-white/8"><Minus className="size-4" /></IconButton>
+                    <span className="min-w-16 text-center text-sm font-bold">{servings === 1 ? t('servings_one') : t('servings_n', { n: servings })}</span>
+                    <IconButton label={t('more')} disabled={servings >= 12} onClick={() => setServings(n => Math.min(12, n + 1))} className="bg-ink-100 disabled:opacity-40 dark:bg-white/8"><Plus className="size-4" /></IconButton>
+                  </span>
+                </div>
                 <ul className="divide-y divide-ink-100 dark:divide-white/6">
                   {m.ingredients.map(k => {
                     const sk = stockKey(app.home?.pantry, k)
                     const p = sk ? app.home?.pantry[sk] : undefined
                     const l = ingredientLabel(sk ?? k, m, app.home, lang)
+                    const amount = amountFor(m, k, servings)
                     return (
                       <li key={k} className="flex items-center gap-3 py-2.5">
                         <span className="text-xl">{l.emoji}</span>
-                        <span className={cx('flex-1 font-medium', !p && 'text-ink-500 dark:text-ink-400')}>{l.name}</span>
+                        <span className={cx('flex-1 font-medium', !p && 'text-ink-500 dark:text-ink-400')}>{l.name}{amount && <span className="ms-2 text-sm font-normal text-ink-500 dark:text-ink-400">{formatAmount(amount, lang)}</span>}</span>
                         {p ? (
-                          <span className="flex items-center gap-2">
-                            {p.qty != null && <span className="text-xs font-semibold text-ink-400">{formatQty({ qty: p.qty, unit: p.unit ?? null }, lang)}</span>}
-                            <span className="flex size-6 items-center justify-center rounded-full bg-emerald-500 text-white"><Check className="size-3.5" strokeWidth={3} /></span>
-                          </span>
+                          <span className="flex size-6 items-center justify-center rounded-full bg-emerald-500 text-white"><Check className="size-3.5" strokeWidth={3} /></span>
                         ) : (
                           <>
                           {app.home?.shopping?.[k] && <span className="flex items-center gap-1 text-xs font-semibold text-ink-500 dark:text-ink-400"><ShoppingBasket className="size-3.5" /> {t('on_list')}</span>}
@@ -136,7 +159,7 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
                         const have = !!sk
                         return (
                           <span key={k} className={cx('rounded-full px-2.5 py-1 text-xs font-semibold', have ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400' : 'bg-ink-100 text-ink-500 dark:bg-white/5 dark:text-ink-400')}>
-                            {l.emoji} {l.name}{have && ' ✓'}
+                            {l.emoji} {l.name}{amountFor(m, k, servings) && <span className="font-medium opacity-70"> {formatAmount(amountFor(m, k, servings)!, lang)}</span>}{have && ' ✓'}
                           </span>
                         )
                       })}
@@ -162,6 +185,8 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
                   </div>
                 )}
               </Section>
+
+              </>}
 
               {steps.length > 0 && (
                 <Section title={t('how_to')}>
@@ -197,7 +222,18 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
               )}
 
               <div className="mt-7 flex flex-wrap gap-2 pb-2">
-                <Button variant="primary" onClick={() => setCooking(m)}><ChefHat className="size-4" /> {t('we_cooked_it')}</Button>
+                {m.leftoverOf ? (
+                  <Button variant="primary" size="lg" className="w-full" onClick={() => { app.removePantry(m.id); toast.success(t('leftovers_done')); onClose() }}>
+                    <Check className="size-5" /> {t('we_ate_it')}
+                  </Button>
+                ) : <>
+                {steps.length > 0 && (
+                  <Button variant="primary" size="lg" className="w-full" onClick={() => {
+                    if (app.home) localStorage.setItem(STARTED_KEY, JSON.stringify({ homeId: app.home.id, mealId: m.id, at: Date.now() } satisfies Started))
+                    setFollowing(m)
+                  }}><ChefHat className="size-5" /> {t('start_cooking')}</Button>
+                )}
+                <Button onClick={() => setCooking(m)}><Check className="size-4" /> {t('we_cooked_it')}</Button>
                 <Button aria-expanded={planning} onClick={() => setPlanning(p => !p)}><CalendarPlus className="size-4" /> {t('plan_it')}</Button>
                 {poll && poll.options[m.id] === undefined && (
                   <Button onClick={() => { app.addToPoll(m.id); toast.success(t('poll_added')) }}><Vote className="size-4" /> {t('poll_add')}</Button>
@@ -211,92 +247,15 @@ export function MealDetail({ meal, onClose, onEdit }: { meal: Meal | null; onClo
                   </Button>
                 )}
                 <Button variant="ghost" className="ms-auto" onClick={ban}><ThumbsDown className="size-4" /> {t('not_for_me')}</Button>
+                </>}
               </div>
             </div>
           </div>
         )}
       </Sheet>
-      <CookedSheet meal={cooking} onClose={() => setCooking(null)} onDone={() => { setCooking(null); onClose() }} />
+      {following && <CookMode meal={following} servings={servings} onClose={() => setFollowing(null)} onDone={() => { setCooking(following); setFollowing(null) }} />}
+      <CookedSheet meal={cooking} servings={servings} onClose={() => setCooking(null)} onDone={() => { setCooking(null); onClose() }} />
     </>
-  )
-}
-
-/** After cooking: what ran out leaves the kitchen; counted items can lose one. */
-function CookedSheet({ meal, onClose, onDone }: { meal: Meal | null; onClose: () => void; onDone: () => void }) {
-  const app = useApp()
-  const toast = useToast()
-  const { t, lang } = useI18n()
-  const [restock, setRestock] = useState(true)
-  const [choice, setChoice] = useState<Record<string, 'out' | 'one'>>({})
-  // The pantry items actually used (a substitute counts, e.g. whole wheat flour for "flour").
-  const keys = meal ? [...new Set([...meal.ingredients, ...(meal.optional ?? [])].map(k => stockKey(app.home?.pantry, k)).filter((k): k is string => !!k))] : []
-
-  const toggle = (k: string, v: 'out' | 'one') => setChoice(c => {
-    const n = { ...c }
-    if (n[k] === v) delete n[k]
-    else n[k] = v
-    return n
-  })
-  const picked = Object.keys(choice).length
-  const anyOut = Object.values(choice).includes('out')
-  const finish = () => {
-    if (!meal) return
-    app.cooked(meal, Object.keys(choice).filter(k => choice[k] === 'out'), Object.keys(choice).filter(k => choice[k] === 'one'), restock)
-    toast.success(t('cooked_logged'))
-    setChoice({})
-    onDone()
-  }
-
-  return (
-    <Sheet
-      open={!!meal}
-      onClose={() => { setChoice({}); onClose() }}
-      title={t('cooked_title')}
-      footer={<Button variant="primary" className="w-full" onClick={finish}>{picked ? t('cooked_update') : t('cooked_nothing')}</Button>}
-    >
-      <p className="text-sm text-ink-500 dark:text-ink-400">{t('cooked_body')}</p>
-      <ul className="mt-4 space-y-2">
-        {keys.map(k => {
-          const p = app.home!.pantry[k]
-          const l = ingredientLabel(k, meal!, app.home, lang)
-          return (
-            <li key={k} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-soft dark:bg-white/5">
-              <span className="text-xl">{l.emoji}</span>
-              <span className="flex-1 font-semibold">
-                {l.name}
-                {p.qty != null && <span className="ms-2 text-xs font-medium text-ink-400">{formatQty({ qty: p.qty, unit: p.unit ?? null }, lang)}</span>}
-              </span>
-              {p.qty != null && (p.unit ?? 'unit') !== 'kg' && (p.unit ?? 'unit') !== 'g' && (p.unit ?? 'unit') !== 'l' && (p.unit ?? 'unit') !== 'ml' && p.qty > 1 && (
-                <ChoiceChip active={choice[k] === 'one'} onClick={() => toggle(k, 'one')}>{t('used_one')}</ChoiceChip>
-              )}
-              <ChoiceChip danger active={choice[k] === 'out'} onClick={() => toggle(k, 'out')}>{t('ran_out')}</ChoiceChip>
-            </li>
-          )
-        })}
-      </ul>
-      {anyOut && (
-        <label className="mt-4 flex cursor-pointer items-center gap-3 text-sm font-semibold">
-          <input type="checkbox" checked={restock} onChange={e => setRestock(e.target.checked)} className="size-5 accent-brand-500" />
-          {t('cooked_restock')}
-        </label>
-      )}
-    </Sheet>
-  )
-}
-
-function ChoiceChip({ active, danger, onClick, children }: { active: boolean; danger?: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cx(
-        'rounded-full border px-3 py-1.5 text-xs font-bold transition active:scale-95',
-        active
-          ? danger ? 'border-red-500 bg-red-500 text-white' : 'border-ink-900 bg-ink-900 text-white dark:border-white dark:bg-white dark:text-ink-900'
-          : 'border-ink-200 text-ink-600 dark:border-white/10 dark:text-ink-300',
-      )}
-    >
-      {children}
-    </button>
   )
 }
 

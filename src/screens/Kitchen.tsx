@@ -8,6 +8,7 @@ import { APPLIANCES } from '../data/appliances'
 import { INGREDIENTS, INGREDIENT_MAP, LOCATIONS, findIngredient, searchIngredients, slugify, type Ingredient } from '../data/ingredients'
 import { useI18n } from '../i18n'
 import { applianceName, ingCategoryLabel, locationLabel, timeAgo } from '../i18n/l10n'
+import { LEFTOVER, leftoverName } from '../lib/filters'
 import { formatQty, qtyStep, UNIT_LABELS } from '../lib/inventory'
 import { freshness, shelfDays } from '../lib/freshness'
 import { DAY, dayKey } from '../lib/dates'
@@ -21,6 +22,7 @@ type View = 'food' | 'appliances'
 /** Catalog items show in the current language; custom items keep the name they were given. */
 export function pantryName(item: Pick<PantryItem, 'key' | 'name'>, lang: 'en' | 'he') {
   const c = INGREDIENT_MAP[item.key]
+  if (item.key.startsWith(LEFTOVER)) return leftoverName(item.key, item.name, lang)
   return c ? (lang === 'he' ? c.he : c.name) : item.name
 }
 
@@ -211,6 +213,7 @@ function useRemove() {
   const { t, lang } = useI18n()
   return (item: PantryItem) => {
     app.removePantry(item.key)
+    if (item.key.startsWith(LEFTOVER)) return toast.info(t('leftovers_done'))
     toast.info(t('removed_item', { name: pantryName(item, lang) }), { label: t('add_to_list'), run: () => app.addShopping([item]) })
   }
 }

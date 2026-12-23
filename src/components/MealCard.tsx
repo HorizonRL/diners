@@ -42,6 +42,7 @@ export function MealCard({ ev, onOpen }: { ev: Evaluated; onOpen: () => void }) 
     >
       <div className={cx('relative flex h-28 items-center justify-center bg-gradient-to-br', tintFor(meal.category))}>
         <span className="text-6xl drop-shadow-sm transition group-hover:scale-110">{meal.emoji}</span>
+        {!meal.leftoverOf && (
         <button
           aria-label={favorite ? t('remove_favorite') : t('add_favorite')}
           onClick={e => { e.stopPropagation(); toggleFavorite(meal.id) }}
@@ -49,6 +50,7 @@ export function MealCard({ ev, onOpen }: { ev: Evaluated; onOpen: () => void }) 
         >
           <Heart className={cx('size-4.5', favorite ? 'fill-brand-500 text-brand-500' : 'text-ink-500 dark:text-ink-200')} />
         </button>
+        )}
         <span className={cx(
           'absolute start-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-bold',
           missing.length === 0

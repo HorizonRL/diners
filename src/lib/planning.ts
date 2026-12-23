@@ -1,16 +1,18 @@
-import { INGREDIENT_MAP, stockKey } from '../data/ingredients'
+import { stockKey } from '../data/ingredients'
 import type { Home, Meal, PantryItem, Poll, Profile } from '../types'
 import { DAY, dayKey } from './dates'
 import { DEFAULT_FILTERS, evaluate, runFilters } from './filters'
-import { rankContext } from './rank'
+import { homeDiets, mealFits } from './diet'
+import { mains, rankContext } from './rank'
 
 export interface Unlock { key: string; meals: Meal[] }
 
 /** Single things worth buying: each one alone turns these meals into "can make now". */
 export function unlocks(meals: Meal[], home: Home | null, profile: Profile | null, limit = 6): Unlock[] {
   const by = new Map<string, Meal[]>()
+  const diets = homeDiets(home)
   for (const m of meals) {
-    if (profile?.banned?.[m.id]) continue
+    if (profile?.banned?.[m.id] || m.leftoverOf || !mealFits(m, diets)) continue
     const ev = evaluate(m, home, profile)
     if (!ev.applianceOk || ev.missing.length !== 1) continue
     const k = ev.missing[0]
@@ -20,9 +22,6 @@ export function unlocks(meals: Meal[], home: Home | null, profile: Profile | nul
   const weight = (u: Unlock) => u.meals.reduce((s, m) => s + (profile?.favorites?.[m.id] ? 2 : m.custom ? 1.5 : 1), 0)
   return [...by].map(([key, list]) => ({ key, meals: list })).sort((a, b) => weight(b) - weight(a) || a.key.localeCompare(b.key)).slice(0, limit)
 }
-
-const MAIN_CATEGORIES = new Set(['protein', 'grains', 'bakery', 'frozen'])
-const mains = (m: Meal) => m.ingredients.filter(k => MAIN_CATEGORIES.has(INGREDIENT_MAP[k]?.category ?? ''))
 
 /**
  * Fills the empty days: no repeats, no same category two days running, what's at home first, and food
@@ -53,10 +52,10 @@ export function fillPlan(meals: Meal[], home: Home, profile: Profile | null, day
     if (has) { prev = has.category; return }
     const next = i + 1 < days.length ? existing(dayKey(days[i + 1]))?.category : undefined
     const h = { ...home, pantry }
-    const ctx = rankContext(h, { now: d.getTime(), mealTime: 'dinner', passed: i === 0 ? passedToday : [] })
+    const ctx = rankContext(h, { now: d.getTime(), mealTime: 'dinner', passed: i === 0 ? passedToday : [], passes: profile?.passes })
     ctx.plannedToday = undefined
     const list = runFilters(meals, { ...DEFAULT_FILTERS, mealTime: 'dinner', availability: 'all' }, h, profile, 'en', ctx).all
-      .filter(e => !taken.has(e.meal.id) && e.meal.category !== 'Snacks' && e.meal.category !== 'Sweet')
+      .filter(e => !taken.has(e.meal.id) && !e.meal.leftoverOf && e.meal.category !== 'Snacks' && e.meal.category !== 'Sweet')
       .map(e => {
         const repeats = [e.meal.category, ...mains(e.meal)].reduce((n, k) => n + (seen.get(k) ?? 0), 0)
         const size = e.meal.size === 'small' ? -30 : e.meal.size === 'big' ? 8 : 0
