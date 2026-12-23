@@ -2,7 +2,7 @@
 
 **"What do you want to eat?" — solved in one tap.**
 
-Diners suggests meals based on what's actually in your kitchen. You keep a food bank (fridge / freezer / pantry) and a list of appliances, filter by mood, and hit **Surprise me** when nobody can decide.
+Diners picks a meal based on what is actually in your kitchen, and tells you why. You keep a food bank (fridge / freezer / pantry) and a list of appliances; it remembers what you made, plans the week and keeps the shopping list.
 
 ## Features
 
