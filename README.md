@@ -1,8 +1,33 @@
-# Diners 🍽️
+<div align="center">
 
-**"What do you want to eat?" — solved in one tap.**
+<img src="public/icon.svg" width="88" alt="">
+
+# Diners
+
+**"What do you want to eat?" Solved in one tap.**
+
+![status: ready](https://img.shields.io/badge/status-ready-2ea44f) ![React: TypeScript](https://img.shields.io/badge/React-TypeScript-3178c6) ![Firebase: optional](https://img.shields.io/badge/Firebase-optional-f5820d) ![languages: English | עברית](https://img.shields.io/badge/languages-English%20|%20עברית-6e7781)
+
+[**Open the app**](https://diners-bona5.web.app)
+
+<img src="docs/media/demo.gif" width="800" alt="Ticking what is in the kitchen, getting a meal suggestion and spinning a random pick">
+
+</div>
 
 Diners picks a meal based on what is actually in your kitchen, and tells you why. You keep a food bank (fridge / freezer / pantry) and a list of appliances; it remembers what you made, plans the week and keeps the shopping list.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/media/decide.png" alt="One pick, with the reasons"><br><sub>One pick, with the reasons</sub></td>
+    <td align="center" width="50%"><img src="docs/media/random.png" alt="Random pick when nobody can decide"><br><sub>Random pick when nobody can decide</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="docs/media/meal.png" alt="Ingredients for the people eating"><br><sub>Ingredients for the people eating</sub></td>
+    <td align="center" width="50%"><img src="docs/media/kitchen.png" alt="What is at home"><br><sub>What is at home</sub></td>
+  </tr>
+</table>
 
 ## Features
 
